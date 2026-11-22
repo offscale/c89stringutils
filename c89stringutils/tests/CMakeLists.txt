@@ -29,8 +29,8 @@ if (NOT CMAKE_SYSTEM_NAME STREQUAL "SunOS")
         file(READ "${DOWNLOAD_DIR}/greatest.h" _greatest_content)
         string(REPLACE "while (0)" "while (0,0)" _greatest_content "${_greatest_content}")
         file(WRITE "${DOWNLOAD_DIR}/greatest.h" "${_greatest_content}")
-    endif()
-endif (NOT CMAKE_SYSTEM_NAME STREQUAL "SunOS")
+    endif ()
+endif ()
 
 #########
 # Tests #
@@ -43,35 +43,28 @@ set(Source_Files "test.c" "${CMAKE_CURRENT_SOURCE_DIR}/../c89stringutils_string_
 source_group("Source Files" FILES "${Source_Files}")
 
 add_executable("${EXEC_NAME}" "${Header_Files}" "${Source_Files}")
+c89stringutils_configure_target("${EXEC_NAME}")
 
 target_compile_definitions("${EXEC_NAME}" PRIVATE C89STRINGUTILS_TEST_MOCKS C89STRINGUTILS_STATIC_DEFINE DEBUG)
 
-if (NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
-    target_link_libraries("${EXEC_NAME}" PRIVATE "${PROJECT_NAME}_compiler_flags")
-endif (NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
 target_include_directories(
         "${EXEC_NAME}"
         PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/.."
-        "${CMAKE_BINARY_DIR}"
-        "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/src>"
+        "${PROJECT_BINARY_DIR}"
         "$<BUILD_INTERFACE:${DOWNLOAD_DIR}>"
 )
 
 add_test(NAME "${EXEC_NAME}" COMMAND "${EXEC_NAME}")
 
 add_executable("test_lib" "${CMAKE_CURRENT_SOURCE_DIR}/test_lib.c")
+c89stringutils_configure_target("test_lib")
 target_link_libraries("test_lib" PRIVATE "${PROJECT_NAME}::${PROJECT_NAME}")
-if (NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
-    target_link_libraries("test_lib" PRIVATE "${PROJECT_NAME}_compiler_flags")
-endif ()
 add_test(NAME "test_lib" COMMAND "test_lib")
 
 if (${PROJECT_PREFIX}_BUILD_AMALGAMATION)
     add_executable("test_amalg" "${CMAKE_CURRENT_SOURCE_DIR}/test_amalg.c")
+    c89stringutils_configure_target("test_amalg")
     target_include_directories("test_amalg" PRIVATE "${PROJECT_BINARY_DIR}")
-    if (NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
-        target_link_libraries("test_amalg" PRIVATE "${PROJECT_NAME}_compiler_flags")
-    endif ()
     add_test(NAME "test_amalg" COMMAND "test_amalg")
 endif()

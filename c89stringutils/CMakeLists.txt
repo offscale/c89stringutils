@@ -11,9 +11,8 @@ if (NOT TARGET "${PROJECT_NAME}::${LIBRARY_NAME}")
     add_library("${PROJECT_NAME}::${LIBRARY_NAME}" ALIAS "${LIBRARY_NAME}")
 endif ()
 
-target_link_libraries("${LIBRARY_NAME}" PRIVATE "${PROJECT_NAME}_compiler_flags")
+c89stringutils_configure_target("${LIBRARY_NAME}")
 
-include(GNUInstallDirs)
 target_include_directories(
         "${LIBRARY_NAME}"
         PUBLIC
@@ -25,8 +24,9 @@ target_include_directories(
 set_target_properties(
         "${LIBRARY_NAME}"
         PROPERTIES
-        LINKER_LANGUAGE
-        C
+        LINKER_LANGUAGE C
+        VERSION "${${PROJECT_NAME}_VERSION}"
+        SOVERSION "${${PROJECT_NAME}_VERSION_MAJOR}"
 )
 
 include(GenerateExportHeader)
@@ -37,33 +37,19 @@ generate_export_header("${LIBRARY_NAME}" EXPORT_FILE_NAME "${_export_file}")
 # Install rules #
 #################
 
-include(GNUInstallDirs)
+if (${PROJECT_PREFIX}_INSTALL)
+    install(TARGETS "${LIBRARY_NAME}"
+            EXPORT "${LIBRARY_NAME}Targets"
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(EXPORT "${LIBRARY_NAME}Targets"
+            NAMESPACE "${PROJECT_NAME}::"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/${LIBRARY_NAME}")
 
-# setup the version numbering
-set_property(TARGET "${LIBRARY_NAME}" PROPERTY VERSION "${${PROJECT_NAME}_VERSION}")
-set_property(TARGET "${LIBRARY_NAME}" PROPERTY SOVERSION "${${PROJECT_NAME}_VERSION_MAJOR}")
-
-set(installable_libs # "${EXEC_NAME}"
-        "${LIBRARY_NAME}")
-if (DEFINED DEPENDANT_LIBRARY)
-    if (TARGET "${DEPENDANT_LIBRARY}")
-        list(APPEND installable_libs "${DEPENDANT_LIBRARY}")
-    endif ()
+    install(FILES ${Header_Files} "${_export_file}"
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 endif ()
-if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.10")
-    list(APPEND installable_libs "${PROJECT_NAME}_compiler_flags")
-endif ()
-install(TARGETS ${installable_libs}
-        EXPORT "${LIBRARY_NAME}Targets"
-        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(EXPORT "${LIBRARY_NAME}Targets"
-        NAMESPACE "${PROJECT_NAME}::"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/${LIBRARY_NAME}")
-
-install(FILES ${Header_Files} "${_export_file}"
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 
 option(C89STRINGUTILS_BUILD_AMALGAMATION "Generate STB-style single-file header amalgamation" OFF)
 if (C89STRINGUTILS_BUILD_AMALGAMATION)
@@ -74,7 +60,8 @@ if (C89STRINGUTILS_BUILD_AMALGAMATION)
         "c89stringutils_safecrt.h"
         "c89stringutils_string_extras.h"
         "c89stringutils_safecrt.c"
-        "c89stringutils_string_extras.c")
+        "c89stringutils_string_extras.c"
+        "stb_sprintf.h")
 
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_export_pregen.h" amalg_export)
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_log.h" amalg_log)
@@ -156,6 +143,8 @@ if (C89STRINGUTILS_BUILD_AMALGAMATION)
 
     file(WRITE "${amalg_file}" "${amalgamation}")
 
-    install(FILES "${amalg_file}"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    if (${PROJECT_PREFIX}_INSTALL)
+        install(FILES "${amalg_file}"
+                DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    endif ()
 endif()

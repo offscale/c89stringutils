@@ -9,8 +9,8 @@ COPY . /c89stringutils
 WORKDIR /c89stringutils
 
 RUN cmake -DCMAKE_BUILD_TYPE="Debug" \
-          -DBUILD_TESTING=1 \
-          -DBUILD_TESTING_c89stringutils=1 \
+          -DBUILD_TESTING=ON \
+          -DC89STRINGUTILS_BUILD_TESTING=ON \
           -S . -B build && \
     cmake --build build
 

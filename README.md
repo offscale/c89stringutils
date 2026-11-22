@@ -167,12 +167,11 @@ ctest --test-dir build -C Debug --output-on-failure
 ```
 
 **CMake Configuration Options:**
-* `C89STRINGUTILS_BUILD_TESTING` / `BUILD_TESTING_C89STRINGUTILS` / `BUILD_TESTING`: `ON` or `OFF` (defaults to `ON` when built as the top-level project).
+* `C89STRINGUTILS_BUILD_TESTING` / `BUILD_TESTING`: `ON` or `OFF` (defaults to `ON` when built as the top-level project).
+* `C89STRINGUTILS_INSTALL`: `ON` or `OFF` (generates install and package config targets; defaults to `ON` when built as the top-level project).
 * `C89STRINGUTILS_BUILD_AMALGAMATION`: `ON` or `OFF` (generates `c89stringutils_amalgamation.h` in the build directory).
-* `C89STRINGUTILS_CHARSET`: `Unicode` (sets `UNICODE` and `_UNICODE`; default on non-DOS targets) or `ANSI` (default on DOS).
 * `C89STRINGUTILS_CRT_LINKAGE`: `Static` (`/MT`, `/MTd`) or `Shared` (`/MD`, `/MDd`) on MSVC; also respects `VCPKG_CRT_LINKAGE` and `*-static` triplets.
-* `C89STRINGUTILS_THREADING`: `Multi-threaded` (default) or `Single-threaded` (`OFF` / `FALSE` / `0`).
-* `C89STRINGUTILS_LTO`: `ON` or `OFF` (checks IPO support and configures `CMAKE_INTERPROCEDURAL_OPTIMIZATION`).
+* `C89STRINGUTILS_LTO`: `ON` or `OFF` (checks IPO support and configures `INTERPROCEDURAL_OPTIMIZATION` on the library target).
 * `C89STRINGUTILS_MSVC_RTC`: `RTC1`, `RTCs`, `RTCu`, `RTCsu`, `RTCus`, or `OFF` (configures `/RTC*` flags on Debug MSVC builds).
 * `C89STRINGUTILS_FORCE_FALLBACKS`: `ON` or `OFF` (forces pure C89 fallback implementations over native symbols for testing and coverage).
 
