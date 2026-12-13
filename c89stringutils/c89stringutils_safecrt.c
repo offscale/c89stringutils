@@ -446,6 +446,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_fopen_s(FILE **pFile,
         "fopen_s: pFile, filename, or mode is null", NULL, EINVAL);
     return EINVAL;
   }
+  *pFile = NULL;
 #if defined(C89STRINGUTILS_HAVE_FOPEN_S)
   return fopen_s(pFile, filename, mode);
 #else
@@ -467,6 +468,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_freopen_s(FILE **pFile,
         "freopen_s: pFile, filename, mode, or stream is null", NULL, EINVAL);
     return EINVAL;
   }
+  *pFile = NULL;
 #if defined(C89STRINGUTILS_HAVE_FREOPEN_S)
   return freopen_s(pFile, filename, mode, stream);
 #else
@@ -483,6 +485,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_tmpfile_s(FILE **pFile) {
                                                EINVAL);
     return EINVAL;
   }
+  *pFile = NULL;
 #if defined(C89STRINGUTILS_HAVE_TMPFILE_S)
   {
     errno_t rc = tmpfile_s(pFile);

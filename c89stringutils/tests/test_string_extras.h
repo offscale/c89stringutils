@@ -18,6 +18,73 @@
 extern "C" {
 #endif /* __cplusplus */
 
+#ifndef C89SU_TEST_CLEANUP_MACROS
+/** @brief Guard macro for shared cleanup-aware greatest assertion helpers */
+#define C89SU_TEST_CLEANUP_MACROS 1
+
+#if defined(_MSC_VER)
+/** @brief Constant loop condition avoiding MSVC C4127 under /W4 /WX */
+#define C89SU_TEST_WHILE_0 (0, 0)
+#else
+/** @brief Constant loop condition for standard C89 do-while macro wrappers */
+#define C89SU_TEST_WHILE_0 0
+#endif
+
+/**
+ * @brief Record a test failure in greatest_info and jump to local cleanup.
+ * @param MSG Failure message string.
+ */
+#define C89SU_FAIL_CLEANUP(MSG)                                                \
+  do {                                                                         \
+    greatest_info.fail_file = __FILE__;                                        \
+    greatest_info.fail_line = (unsigned int)__LINE__;                          \
+    greatest_info.msg = (MSG);                                                 \
+    res = GREATEST_TEST_RES_FAIL;                                              \
+    goto cleanup;                                                              \
+  } while (C89SU_TEST_WHILE_0)
+
+/**
+ * @brief Assert condition or jump to local cleanup label on failure.
+ * @param COND Boolean condition expression.
+ */
+#define ASSERT_CLEANUP(COND)                                                   \
+  do {                                                                         \
+    greatest_info.assertions++;                                                \
+    if (!(COND)) {                                                             \
+      C89SU_FAIL_CLEANUP(#COND);                                               \
+    }                                                                          \
+  } while (C89SU_TEST_WHILE_0)
+
+/**
+ * @brief Assert equality or jump to local cleanup label on failure.
+ * @param EXP Expected value expression.
+ * @param GOT Actual value expression.
+ */
+#define ASSERT_EQ_CLEANUP(EXP, GOT)                                            \
+  do {                                                                         \
+    greatest_info.assertions++;                                                \
+    if (!((EXP) == (GOT))) {                                                   \
+      C89SU_FAIL_CLEANUP(#EXP " != " #GOT);                                    \
+    }                                                                          \
+  } while (C89SU_TEST_WHILE_0)
+
+/**
+ * @brief Assert string equality or jump to local cleanup label on failure.
+ * @param EXP Expected NUL-terminated string.
+ * @param GOT Actual NUL-terminated string.
+ */
+#define ASSERT_STR_EQ_CLEANUP(EXP, GOT)                                        \
+  do {                                                                         \
+    const char *c89su_exp_ = (EXP);                                            \
+    const char *c89su_got_ = (GOT);                                            \
+    greatest_info.assertions++;                                                \
+    if (c89su_exp_ == NULL || c89su_got_ == NULL ||                            \
+        strcmp(c89su_exp_, c89su_got_) != 0) {                                 \
+      C89SU_FAIL_CLEANUP(#EXP " != " #GOT);                                    \
+    }                                                                          \
+  } while (C89SU_TEST_WHILE_0)
+#endif /* !C89SU_TEST_CLEANUP_MACROS */
+
 /** @brief Test buffer */
 static const char *test_buffer = "hello world";
 /** @brief Test target */
@@ -64,13 +131,16 @@ TEST x_strnstr_should_fail(void) {
  * @return enum test result
  */
 TEST x_asprintf_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
   rc = c89stringutils_asprintf(&s, "foo%s", "bar");
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("foobar", s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("foobar", s);
+
+cleanup:
   free(s);
-  PASS();
+  return res;
 }
 
 /**
@@ -78,12 +148,14 @@ TEST x_asprintf_should_succeed(void) {
  * @return enum test result
  */
 TEST x_asprintf_should_fail(void) {
-  char *s = NULL;
+  char sentinel = 'x';
+  char *s = &sentinel;
   int rc;
   rc = c89stringutils_asprintf(NULL, "foo");
   ASSERT_EQ(-1, rc);
   rc = c89stringutils_asprintf(&s, NULL);
   ASSERT_EQ(-1, rc);
+  ASSERT_EQ(NULL, s);
   PASS();
 }
 
@@ -92,16 +164,19 @@ TEST x_asprintf_should_fail(void) {
  * @return enum test result
  */
 TEST x_jasprintf_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc1;
   int rc2;
   rc1 = c89stringutils_jasprintf(&s, "foo%s", "bar");
+  ASSERT_EQ_CLEANUP(0, rc1);
   rc2 = c89stringutils_jasprintf(&s, "can%s", "haz");
-  ASSERT_EQ(0, rc1);
-  ASSERT_EQ(0, rc2);
-  ASSERT_STR_EQ("foobarcanhaz", s);
+  ASSERT_EQ_CLEANUP(0, rc2);
+  ASSERT_STR_EQ_CLEANUP("foobarcanhaz", s);
+
+cleanup:
   free(s);
-  PASS();
+  return res;
 }
 
 /**
@@ -353,26 +428,33 @@ static int test_alias_vasprintf_wrapper(char **str, const char *fmt, ...) {
  * @return enum test result
  */
 TEST x_vasprintf_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
   rc = test_vasprintf_wrapper(&s, "test %d", 123);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("test 123", s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("test 123", s);
   free(s);
+  s = NULL;
 #if !defined(C89STRINGUTILS_HAVE_ASPRINTF) ||                                  \
     defined(C89STRINGUTILS_FORCE_FALLBACKS)
   /* Test aliases if they are compiled in this environment */
   rc = asprintf(&s, "alias %d", 456);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("alias 456", s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("alias 456", s);
   free(s);
+  s = NULL;
 
   rc = test_alias_vasprintf_wrapper(&s, "valias %d", 789);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("valias 789", s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("valias 789", s);
   free(s);
+  s = NULL;
 #endif
-  PASS();
+
+cleanup:
+  free(s);
+  return res;
 }
 
 /**
@@ -380,12 +462,14 @@ TEST x_vasprintf_should_succeed(void) {
  * @return enum test result
  */
 TEST x_vasprintf_should_fail(void) {
-  char *s = NULL;
+  char sentinel = 'x';
+  char *s = &sentinel;
   int rc;
   rc = test_vasprintf_wrapper(NULL, "test %d", 123);
   ASSERT_EQ(-1, rc);
   rc = test_vasprintf_wrapper(&s, NULL);
   ASSERT_EQ(-1, rc);
+  ASSERT_EQ(NULL, s);
   PASS();
 }
 
@@ -412,20 +496,26 @@ extern int g_mock_fprintf_countdown;
  */
 TEST x_log_debug_should_fail(void) {
 #ifdef C89STRINGUTILS_TEST_MOCKS
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   int rc;
   g_mock_log_debug_fail = 1;
   rc = LOG_DEBUG("this should fail gracefully: %d", 1);
-  ASSERT_EQ(-1, rc);
+  ASSERT_EQ_CLEANUP(-1, rc);
   rc = c89stringutils_log_debug("this should also fail gracefully");
-  ASSERT_EQ(-1, rc);
+  ASSERT_EQ_CLEANUP(-1, rc);
   g_mock_log_debug_fail = 0;
 
   g_mock_fprintf_countdown = 0;
   rc = c89stringutils_log_debug("vfprintf succeeds, fprintf newline fails");
-  ASSERT_EQ(-1, rc);
+  ASSERT_EQ_CLEANUP(-1, rc);
+
+cleanup:
+  g_mock_log_debug_fail = 0;
   g_mock_fprintf_countdown = -1;
-#endif
+  return res;
+#else
   PASS();
+#endif
 }
 
 /**
@@ -621,6 +711,7 @@ TEST x_strncat_s_should_succeed(void) {
  * @return enum test result
  */
 TEST x_asprintf_realloc_path(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
   /* generate a string longer than INIT_SZ (128) to trigger realloc */
@@ -628,10 +719,12 @@ TEST x_asprintf_realloc_path(void) {
   memset(big, 'A', 199);
   big[199] = '\0';
   rc = c89stringutils_asprintf(&s, "%s", big);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ(big, s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP(big, s);
+
+cleanup:
   free(s);
-  PASS();
+  return res;
 }
 
 /** @brief Mock state for malloc failure */
@@ -659,6 +752,7 @@ extern int g_mock_vsnprintf_fail_on_large_size;
  * @return enum test result
  */
 TEST x_mock_failures(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
 #if !defined(C89STRINGUTILS_HAVE_STRERROR_S)
@@ -667,16 +761,16 @@ TEST x_mock_failures(void) {
 
   printf("Testing malloc fail\n");
   g_mock_malloc_fail = 1;
-  ASSERT_EQ(-1, c89stringutils_asprintf(&s, "test"));
-  ASSERT_EQ(-1, c89stringutils_jasprintf(&s, "test"));
-  ASSERT_EQ(-1, jasprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_jasprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, jasprintf(&s, "test"));
   g_mock_malloc_fail = 0;
 
   printf("Testing realloc fail\n");
   g_mock_vsnprintf_fail = 1;
   g_mock_vsnprintf_ret = 200; /* force realloc path */
   g_mock_realloc_fail = 1;
-  ASSERT_EQ(-1, c89stringutils_asprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
   g_mock_vsnprintf_fail = 0;
   g_mock_realloc_fail = 0;
 
@@ -685,7 +779,7 @@ TEST x_mock_failures(void) {
   g_mock_vsnprintf_fail = 1;
   g_mock_vsnprintf_ret = -1;
   g_mock_realloc_fail = 1;
-  ASSERT_EQ(-1, c89stringutils_asprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
   g_mock_vsnprintf_fail = 0;
   g_mock_realloc_fail = 0;
 
@@ -696,12 +790,11 @@ TEST x_mock_failures(void) {
   g_mock_vsnprintf_ret = -1;
   g_mock_vsnprintf_ret2 = 5;
   rc = c89stringutils_asprintf(&s, "test");
-  ASSERT_EQ(0, rc);
-  if (s)
-    free(s);
-  s = NULL;
   g_mock_vsnprintf_fail = 0;
   g_mock_vsnprintf_fail_call = 0;
+  ASSERT_EQ_CLEANUP(0, rc);
+  free(s);
+  s = NULL;
 
   /* Test rc >= current_sz after exponential loop */
   g_mock_vsnprintf_call_count = 0;
@@ -710,23 +803,23 @@ TEST x_mock_failures(void) {
   g_mock_vsnprintf_ret = -1;
   g_mock_vsnprintf_ret2 = 300;
   rc = c89stringutils_asprintf(&s, "test");
-  ASSERT_EQ(-1, rc);
   g_mock_vsnprintf_fail = 0;
   g_mock_vsnprintf_fail_call = 0;
+  ASSERT_EQ_CLEANUP(-1, rc);
 
   g_mock_vsnprintf_call_count = 0;
   g_mock_vsnprintf_fail_call = 0;
   g_mock_vsnprintf_fail = 1;
   g_mock_vsnprintf_ret = INT_MAX;
   rc = c89stringutils_asprintf(&s, "test");
-  ASSERT_EQ(-1, rc);
   g_mock_vsnprintf_fail = 0;
+  ASSERT_EQ_CLEANUP(-1, rc);
 
   g_mock_vsnprintf_fail = 1;
   g_mock_vsnprintf_ret = -1;
-  ASSERT_EQ(-1, c89stringutils_asprintf(&s, "test"));
-  ASSERT_EQ(-1, c89stringutils_jasprintf(&s, "test"));
-  ASSERT_EQ(-1, jasprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_jasprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, jasprintf(&s, "test"));
   g_mock_vsnprintf_fail = 0;
 
   /* To trigger realloc failure dynamically without brittle call counts */
@@ -738,100 +831,111 @@ TEST x_mock_failures(void) {
     g_mock_vsnprintf_call_count = 0;
     {
       int ret_code = c89stringutils_asprintf(&s, "%s", big);
-      ASSERT_EQ_FMT(-1, ret_code, "%d");
+      ASSERT_EQ_CLEANUP(-1, ret_code);
     }
 
     g_mock_vsnprintf_fail_on_large_size = 2;
     g_mock_vsnprintf_call_count = 0;
     {
       int ret_code = c89stringutils_asprintf(&s, "%s", big);
-      ASSERT_EQ_FMT(-1, ret_code, "%d");
+      ASSERT_EQ_CLEANUP(-1, ret_code);
     }
 
     g_mock_vsnprintf_fail_on_large_size = 0;
   }
 
-  s = malloc(10);
-  if (s) {
+  s = (char *)malloc(10);
+  ASSERT_CLEANUP(s != NULL);
 #if defined(_MSC_VER)
-    {
-      errno_t cpy_rc = strcpy_s(s, 10, "123");
-      ASSERT_EQ(0, cpy_rc);
-    }
+  {
+    errno_t cpy_rc = strcpy_s(s, 10, "123");
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
+  }
 #else
-    strcpy(s, "123");
+  strcpy(s, "123");
 #endif
-  }
   g_mock_realloc_fail = 1;
-  ASSERT_EQ(-1, c89stringutils_jasprintf(&s, "test"));
-  ASSERT_EQ(-1, jasprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_jasprintf(&s, "test"));
+  ASSERT_STR_EQ_CLEANUP("123", s);
+  ASSERT_EQ_CLEANUP(-1, jasprintf(&s, "test"));
+  ASSERT_STR_EQ_CLEANUP("123", s);
   g_mock_realloc_fail = 0;
-  if (s) {
-    free(s);
-    s = NULL;
-  }
+  free(s);
+  s = NULL;
 
   /* Cover missing paths */
   {
     char dummy[10];
     {
       int sn_rc = c89stringutils_snprintf(dummy, 10, "test");
-      ASSERT(sn_rc >= 0);
+      ASSERT_CLEANUP(sn_rc >= 0);
       sn_rc = c89stringutils_snprintf(NULL, 10, "test");
-      ASSERT(sn_rc >= 0);
+      ASSERT_CLEANUP(sn_rc >= 0);
       sn_rc = c89stringutils_snprintf(dummy, 0, "test");
-      ASSERT(sn_rc >= 0);
+      ASSERT_CLEANUP(sn_rc >= 0);
 
       g_mock_vsnprintf_fail = 1;
       g_mock_vsnprintf_ret = -1;
       sn_rc = c89stringutils_snprintf(NULL, 0, "test");
-      ASSERT_EQ(-1, sn_rc);
+      ASSERT_EQ_CLEANUP(-1, sn_rc);
       sn_rc = c89stringutils_snprintf(dummy, sizeof(dummy), "test");
-      ASSERT_EQ(-1, sn_rc);
+      ASSERT_EQ_CLEANUP(-1, sn_rc);
       g_mock_vsnprintf_fail = 0;
     }
 #if !defined(C89STRINGUTILS_HAVE_STRCASESTR) ||                                \
     defined(C89STRINGUTILS_FORCE_FALLBACKS)
-    ASSERT_EQ(NULL, c89stringutils_strcasestr(NULL, "a"));
-    ASSERT_EQ(NULL, c89stringutils_strcasestr("a", NULL));
+    ASSERT_EQ_CLEANUP(NULL, c89stringutils_strcasestr(NULL, "a"));
+    ASSERT_EQ_CLEANUP(NULL, c89stringutils_strcasestr("a", NULL));
 #endif
 #if !defined(C89STRINGUTILS_HAVE_STRNSTR) ||                                   \
     defined(C89STRINGUTILS_FORCE_FALLBACKS)
-    ASSERT_EQ(NULL, c89stringutils_strnstr(NULL, "a", 1));
-    ASSERT_EQ(NULL, c89stringutils_strnstr("a", NULL, 1));
+    ASSERT_EQ_CLEANUP(NULL, c89stringutils_strnstr(NULL, "a", 1));
+    ASSERT_EQ_CLEANUP(NULL, c89stringutils_strnstr("a", NULL, 1));
 #endif
     {
       int (*vasprintf_fn)(char **, const char *, va_list) =
           c89stringutils_vasprintf;
-      char *sptr = NULL;
+      char sentinel = 'x';
+      char *sptr = &sentinel;
       va_list empty_va;
       int vrc;
       memset(&empty_va, 0, sizeof(empty_va));
       vrc = vasprintf_fn(NULL, "a", empty_va);
-      ASSERT_EQ(-1, vrc);
+      ASSERT_EQ_CLEANUP(-1, vrc);
       vrc = vasprintf_fn(&sptr, NULL, empty_va);
-      ASSERT_EQ(-1, vrc);
-      ASSERT_EQ(NULL, sptr);
+      ASSERT_EQ_CLEANUP(-1, vrc);
+      ASSERT_EQ_CLEANUP(NULL, sptr);
     }
   }
 
 #if !defined(C89STRINGUTILS_HAVE_STRERROR_S)
   g_mock_strerror_null = 1;
   len = c89stringutils_strerrorlen_s(9999);
-  ASSERT_EQ(0, len);
+  ASSERT_EQ_CLEANUP(0u, len);
   {
     char err_s_buf[10];
-    ASSERT_EQ(22, c89stringutils_strerror_s(err_s_buf, 10, 9999));
+    ASSERT_EQ_CLEANUP(22, c89stringutils_strerror_s(err_s_buf, 10, 9999));
   }
   g_mock_malloc_fail = 1;
-  ASSERT_EQ(-1, c89stringutils_asprintf(&s, "test"));
+  ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
   g_mock_malloc_fail = 0;
   g_mock_strerror_null = 0;
 #endif
 
-  ASSERT_EQ(0, c89stringutils_strncasecmp("test", "TEST", 10));
+  ASSERT_EQ_CLEANUP(0, c89stringutils_strncasecmp("test", "TEST", 10));
 
-  PASS();
+cleanup:
+  g_mock_malloc_fail = 0;
+  g_mock_realloc_fail = 0;
+  g_mock_vsnprintf_fail = 0;
+  g_mock_vsnprintf_ret = 0;
+  g_mock_vsnprintf_fail_call = 0;
+  g_mock_vsnprintf_call_count = 0;
+  g_mock_vsnprintf_ret2 = 0;
+  g_mock_vsnprintf_fail_on_large_size = 0;
+  g_mock_strerror_null = 0;
+  free(s);
+  return res;
 }
 
 /**
@@ -839,19 +943,22 @@ TEST x_mock_failures(void) {
  * @return enum test result
  */
 TEST x_jasprintf_realloc_path(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   char big[200];
+  int jas_rc1;
+  int jas_rc2;
   memset(big, 'A', 199);
   big[199] = '\0';
-  {
-    int jas_rc1 = c89stringutils_jasprintf(&s, "%s", big);
-    int jas_rc2 = c89stringutils_jasprintf(&s, "%s", big);
-    ASSERT(jas_rc1 >= 0);
-    ASSERT(jas_rc2 >= 0);
-  }
-  ASSERT_EQ(398, strlen(s));
+  jas_rc1 = c89stringutils_jasprintf(&s, "%s", big);
+  ASSERT_CLEANUP(jas_rc1 >= 0);
+  jas_rc2 = c89stringutils_jasprintf(&s, "%s", big);
+  ASSERT_CLEANUP(jas_rc2 >= 0);
+  ASSERT_EQ_CLEANUP((size_t)398, strlen(s));
+
+cleanup:
   free(s);
-  PASS();
+  return res;
 }
 
 /**
@@ -862,26 +969,31 @@ TEST x_jasprintf_alias_should_succeed(void) {
 #if defined(_MSC_VER) && _MSC_VER < 1900
   PASS();
 #else
-
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc1;
   int rc2;
   rc1 = jasprintf(&s, "foo%s", "bar");
+  ASSERT_EQ_CLEANUP(0, rc1);
   rc2 = jasprintf(&s, "can%s", "haz");
-  ASSERT_EQ(0, rc1);
-  ASSERT_EQ(0, rc2);
-  ASSERT_STR_EQ("foobarcanhaz", s);
+  ASSERT_EQ_CLEANUP(0, rc2);
+  ASSERT_STR_EQ_CLEANUP("foobarcanhaz", s);
   free(s);
+  s = NULL;
+
   rc1 = jasprintf(NULL, "foo");
-  ASSERT_EQ(-1, rc1);
+  ASSERT_EQ_CLEANUP(-1, rc1);
   rc1 = jasprintf(&s, NULL);
-  ASSERT_EQ(-1, rc1);
+  ASSERT_EQ_CLEANUP(-1, rc1);
 
   rc1 = c89stringutils_jasprintf(NULL, "foo");
-  ASSERT_EQ(-1, rc1);
+  ASSERT_EQ_CLEANUP(-1, rc1);
   rc1 = c89stringutils_jasprintf(&s, NULL);
-  ASSERT_EQ(-1, rc1);
-  PASS();
+  ASSERT_EQ_CLEANUP(-1, rc1);
+
+cleanup:
+  free(s);
+  return res;
 #endif
 }
 
@@ -901,6 +1013,16 @@ static void mock_reset_cb(void *data) {
   if (data != NULL) {
     *(int *)data = 0;
   }
+  g_mock_malloc_fail = 0;
+  g_mock_realloc_fail = 0;
+  g_mock_vsnprintf_fail = 0;
+  g_mock_vsnprintf_ret = 0;
+  g_mock_strerror_null = 0;
+  g_mock_log_debug_fail = 0;
+  g_mock_vsnprintf_fail_call = 0;
+  g_mock_vsnprintf_call_count = 0;
+  g_mock_vsnprintf_ret2 = 0;
+  g_mock_vsnprintf_fail_on_large_size = 0;
   g_mock_strncpy_s_countdown = -1;
   g_mock_memcpy_s_countdown = -1;
   g_mock_strcpy_s_countdown = -1;
@@ -962,16 +1084,31 @@ TEST x_mock_strcpy_s_failure(void) {
 #endif
   PASS();
 }
+#endif
 
-TEST x_mock_jasprintf_memcpy_failure(void) {
 #if defined(C89STRINGUTILS_HAVE_MEMCPY_S)
+/**
+ * @brief Test jasprintf buffer preservation and cleanup when memcpy_s fails.
+ * @return enum test result
+ */
+TEST x_mock_jasprintf_memcpy_failure(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
-  g_mock_memcpy_s_countdown = 0;
   rc = c89stringutils_jasprintf(&s, "hello");
-  ASSERT_EQ(-1, rc);
-#endif
-  PASS();
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", s);
+
+  g_mock_memcpy_s_countdown = 0;
+  rc = c89stringutils_jasprintf(&s, " world");
+  g_mock_memcpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(-1, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", s);
+
+cleanup:
+  g_mock_memcpy_s_countdown = -1;
+  c89stringutils_free(s);
+  return res;
 }
 #endif
 
@@ -980,14 +1117,19 @@ TEST x_mock_jasprintf_memcpy_failure(void) {
  * @return enum test result
  */
 TEST x_free_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
   int rc;
   rc = c89stringutils_asprintf(&s, "free_%d", 1);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("free_1", s);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("free_1", s);
   c89stringutils_free(s);
+  s = NULL;
   c89stringutils_free(NULL);
-  PASS();
+
+cleanup:
+  c89stringutils_free(s);
+  return res;
 }
 
 /**
@@ -995,6 +1137,8 @@ TEST x_free_should_succeed(void) {
  * @return enum test result
  */
 TEST x_format_specifiers_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
+  char *dyn = NULL;
   char buf[128];
   int rc;
   c89stringutils_int64_t i64_val = C89STRINGUTILS_INT64_C(-123456789);
@@ -1016,38 +1160,37 @@ TEST x_format_specifiers_should_succeed(void) {
                  " %" C89STRINGUTILS_PRIu64 " %" C89STRINGUTILS_PRIx64,
       i64_val, u64_val, i64_val, u64_val,
       (c89stringutils_uint64_t)C89STRINGUTILS_UINT64_C(0xbeef));
-  ASSERT(rc > 0);
-  ASSERT_STR_EQ("-123456789 987654321 -123456789 987654321 beef", buf);
+  ASSERT_CLEANUP(rc > 0);
+  ASSERT_STR_EQ_CLEANUP("-123456789 987654321 -123456789 987654321 beef", buf);
 
   rc = C89STRINGUTILS_EXTENSION c89stringutils_snprintf(
       buf, sizeof(buf),
       SIZE_T_FORMAT " " SIZE_T_HEX_FORMAT " " PTRDIFF_T_FORMAT, sz_val, sz_val,
       pd_val);
-  ASSERT(rc > 0);
-  ASSERT_STR_EQ("255 ff -42", buf);
+  ASSERT_CLEANUP(rc > 0);
+  ASSERT_STR_EQ_CLEANUP("255 ff -42", buf);
 
   rc = c89stringutils_snprintf(buf, sizeof(buf),
                                "%" C89STRINGUTILS_PRId32
                                " %" C89STRINGUTILS_PRIu32
                                " %" C89STRINGUTILS_PRIx32,
                                i32_val, u32_val, u32_val);
-  ASSERT(rc > 0);
-  ASSERT_STR_EQ("-32000 64000 fa00", buf);
+  ASSERT_CLEANUP(rc > 0);
+  ASSERT_STR_EQ_CLEANUP("-32000 64000 fa00", buf);
 
-  {
-    char *dyn = NULL;
-    rc = C89STRINGUTILS_EXTENSION c89stringutils_asprintf(
-        &dyn, SIZE_T_FORMAT ":" NUM_FORMAT, sz_val, i64_val);
-    ASSERT_EQ(0, rc);
-    ASSERT_STR_EQ("255:-123456789", dyn);
-    c89stringutils_free(dyn);
-  }
+  rc = C89STRINGUTILS_EXTENSION c89stringutils_asprintf(
+      &dyn, SIZE_T_FORMAT ":" NUM_FORMAT, sz_val, i64_val);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("255:-123456789", dyn);
 
-  PASS();
+cleanup:
+  c89stringutils_free(dyn);
+  return res;
 }
 
 SUITE(strnstr_suite) {
   SET_SETUP(mock_reset_cb, NULL);
+  SET_TEARDOWN(mock_reset_cb, NULL);
   RUN_TEST(x_strnstr_should_succeed);
   RUN_TEST(x_strnstr_should_fail);
   RUN_TEST(x_format_specifiers_should_succeed);
@@ -1083,7 +1226,7 @@ SUITE(strnstr_suite) {
 #if defined(C89STRINGUTILS_FORCE_FALLBACKS)
   RUN_TEST(x_mock_strcpy_s_failure);
 #endif
-#if defined(C89STRINGUTILS_FORCE_FALLBACKS)
+#if defined(C89STRINGUTILS_HAVE_MEMCPY_S)
   RUN_TEST(x_mock_jasprintf_memcpy_failure);
 #endif
 }

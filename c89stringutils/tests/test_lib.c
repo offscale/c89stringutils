@@ -30,6 +30,7 @@ static int test_lib_on_wine(void) {
 #endif
 
 int main(void) {
+  int exit_code = 0;
   char *dyn = NULL;
   char buf[32];
   errno_t err_rc;
@@ -50,36 +51,43 @@ int main(void) {
 
   rc = c89stringutils_asprintf(&dyn, "val=%d", 42);
   if (rc != 0 || dyn == NULL || strcmp(dyn, "val=42") != 0) {
-    c89stringutils_free(dyn);
-    return 1;
+    exit_code = 1;
+    goto cleanup;
   }
 
   rc = c89stringutils_jasprintf(&dyn, ",%s", "ok");
   if (rc != 0 || strcmp(dyn, "val=42,ok") != 0) {
-    c89stringutils_free(dyn);
-    return 2;
+    exit_code = 2;
+    goto cleanup;
   }
   c89stringutils_free(dyn);
+  dyn = NULL;
   c89stringutils_free(NULL);
 
   rc = c89stringutils_snprintf(buf, sizeof(buf), "sn=%d", 7);
   if (rc != 4 || strcmp(buf, "sn=7") != 0) {
-    return 3;
+    exit_code = 3;
+    goto cleanup;
   }
 
   err_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "copied");
   if (err_rc != (errno_t)C89STRINGUTILS_SUCCESS || strcmp(buf, "copied") != 0) {
-    return 4;
+    exit_code = 4;
+    goto cleanup;
   }
 
   rc = c89stringutils_sscanf_s("99", "%d", &scanned);
   if (rc != 1 || scanned != 99) {
-    return 5;
+    exit_code = 5;
+    goto cleanup;
   }
 
   if (c89stringutils_strerrorlen_s(400) == 0) {
-    return 6;
+    exit_code = 6;
+    goto cleanup;
   }
 
-  return 0;
+cleanup:
+  c89stringutils_free(dyn);
+  return exit_code;
 }

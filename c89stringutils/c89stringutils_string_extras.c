@@ -246,12 +246,15 @@ C89STRINGUTILS_EXPORT int c89stringutils_log_debug(const char *fmt, ...) {
   rc = vfprintf(stderr, fmt, args);
 #endif
   va_end(args);
+  if (rc < 0) {
+    return -1;
+  }
 #if defined(C89STRINGUTILS_HAVE_FPRINTF_S)
   newline_rc = fprintf_s(stderr, "\n");
 #else
   newline_rc = fprintf(stderr, "\n");
 #endif
-  if (rc < 0 || newline_rc < 0) {
+  if (newline_rc < 0) {
     return -1;
   }
   return rc + newline_rc;
@@ -461,6 +464,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strcpy_s(char *dest,
       errno_t rc_cpy;
       rc_cpy = memcpy_s(dest, destsz, src, srclen + 1);
       if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+        dest[0] = '\0';
         LOG_DEBUG("memcpy_s failed with rc=%d", (int)rc_cpy);
         return rc_cpy;
       }
@@ -518,6 +522,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strncpy_s(char *dest,
           errno_t rc_cpy;
           rc_cpy = memcpy_s(dest, destsz, src, to_copy);
           if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+            dest[0] = '\0';
             LOG_DEBUG("memcpy_s failed with rc=%d", (int)rc_cpy);
             return rc_cpy;
           }
@@ -533,6 +538,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strncpy_s(char *dest,
         errno_t rc_cpy;
         rc_cpy = memcpy_s(dest, destsz, src, to_copy + 1);
         if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+          dest[0] = '\0';
           LOG_DEBUG("memcpy_s failed with rc=%d", (int)rc_cpy);
           return rc_cpy;
         }
@@ -561,6 +567,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strncpy_s(char *dest,
         errno_t rc_cpy;
         rc_cpy = memcpy_s(dest, destsz, src, to_copy);
         if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+          dest[0] = '\0';
           LOG_DEBUG("memcpy_s failed with rc=%d", (int)rc_cpy);
           return rc_cpy;
         }
@@ -626,6 +633,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strcat_s(char *dest,
       errno_t rc_cpy;
       rc_cpy = memcpy_s(dest + destlen, destsz - destlen, src, srclen + 1);
       if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+        dest[0] = '\0';
         LOG_DEBUG("memcpy_s failed with rc=%d", (int)rc_cpy);
         return rc_cpy;
       }
@@ -1008,20 +1016,27 @@ C89STRINGUTILS_EXPORT size_t c89stringutils_strerrorlen_s(errno_t errnum) {
 
 C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
                                                    va_list ap) {
+  int ret = -1;
   int rc = -1;
   va_list ap2;
-  char *string, *newstr;
+  char *string = NULL;
+  char *newstr = NULL;
   size_t len;
 
-  if (str == NULL || fmt == NULL) {
-    LOG_DEBUG("str or fmt is NULL");
+  if (str == NULL) {
+    LOG_DEBUG("str is NULL");
+    return -1;
+  }
+  *str = NULL;
+  if (fmt == NULL) {
+    LOG_DEBUG("fmt is NULL");
     return -1;
   }
 
   string = (char *)malloc(INIT_SZ);
   if (string == NULL) {
     rc = -1;
-    goto fail;
+    goto cleanup;
   }
 
   VA_COPY(ap2, ap);
@@ -1035,9 +1050,8 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
       current_sz *= 2;
       t = (char *)realloc(string, current_sz);
       if (t == NULL) {
-        free(string);
         rc = -1;
-        goto fail;
+        goto cleanup;
       }
       string = t;
       VA_COPY(ap2, ap);
@@ -1045,83 +1059,83 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
       va_end(ap2);
     }
     if (rc < 0 || (size_t)rc >= current_sz) {
-      free(string);
       rc = -1;
-      goto fail;
+      goto cleanup;
     }
     *str = string;
-    return 0;
+    string = NULL;
+    ret = 0;
   } else if (rc == INT_MAX) { /* Bad length */
-    free(string);
     rc = -1;
-    goto fail;
+    goto cleanup;
   } else if (rc < INIT_SZ) { /* succeeded with initial alloc */
     *str = string;
+    string = NULL;
+    ret = 0;
   } else { /* bigger than initial, realloc allowing for nul */
     len = (size_t)rc + 1;
     newstr = (char *)realloc(string, len);
     if (newstr == NULL) {
-      free(string);
       rc = -1;
-      goto fail;
+      goto cleanup;
     }
+    string = newstr;
     VA_COPY(ap2, ap);
-    rc = vsnprintf(newstr, len, fmt, ap2);
+    rc = vsnprintf(string, len, fmt, ap2);
     va_end(ap2);
-    if (rc < 0) { /* failed with realloc'ed string */
-      free(newstr);
+    if (rc < 0 || (size_t)rc >= len) { /* failed with realloc'ed string */
       rc = -1;
-      goto fail;
-    } else if ((size_t)rc >= len) {
-      free(newstr);
-      rc = -1;
-      goto fail;
+      goto cleanup;
     }
-    *str = newstr;
+    *str = string;
+    string = NULL;
+    ret = 0;
   }
-  return 0;
 
-fail:
+cleanup:
+  free(string);
+  if (ret != 0) {
 #if defined(C89STRINGUTILS_HAVE_STRERROR_S)
-{
-  char errbuf[256];
-  int err_rc = strerror_s(errbuf, sizeof(errbuf), errno);
-  if (err_rc != 0) {
-    LOG_DEBUG("strerror_s failed with rc=%d", err_rc);
-    errbuf[0] = '\0';
-  }
-  LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
-}
+    {
+      char errbuf[256];
+      int err_rc = strerror_s(errbuf, sizeof(errbuf), errno);
+      if (err_rc != 0) {
+        LOG_DEBUG("strerror_s failed with rc=%d", err_rc);
+        errbuf[0] = '\0';
+      }
+      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
+    }
 #elif defined(C89STRINGUTILS_HAVE_STRERROR_R)
-{
-  char errbuf[256];
+    {
+      char errbuf[256];
 #if defined(C89STRINGUTILS_STRERROR_R_CHAR_P)
-  char *res = strerror_r(errno, errbuf, sizeof(errbuf));
-  LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, res ? res : "");
+      char *res = strerror_r(errno, errbuf, sizeof(errbuf));
+      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, res ? res : "");
 #else
-  int err_rc;
-  errbuf[0] = '\0';
-  err_rc = strerror_r(errno, errbuf, sizeof(errbuf));
-  errbuf[sizeof(errbuf) - 1] = '\0';
-  if (err_rc != 0) {
-    errbuf[0] = '\0';
-  }
-  LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
+      int err_rc;
+      errbuf[0] = '\0';
+      err_rc = strerror_r(errno, errbuf, sizeof(errbuf));
+      errbuf[sizeof(errbuf) - 1] = '\0';
+      if (err_rc != 0) {
+        errbuf[0] = '\0';
+      }
+      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
 #endif
-}
+    }
 #else
-{
-  const char *errstr = strerror(errno);
-  if (errstr != NULL) {
-    LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errstr);
-  } else {
-    LOG_DEBUG("vasprintf failed with rc=%d, error=(null)", rc);
-  }
-}
+    {
+      const char *errstr = strerror(errno);
+      if (errstr != NULL) {
+        LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errstr);
+      } else {
+        LOG_DEBUG("vasprintf failed with rc=%d, error=(null)", rc);
+      }
+    }
 #endif
-  *str = NULL;
-  errno = ENOMEM;
-  return -1;
+    *str = NULL;
+    errno = ENOMEM;
+  }
+  return ret;
 }
 
 C89STRINGUTILS_EXPORT int c89stringutils_asprintf(char **str, const char *fmt,
@@ -1129,12 +1143,15 @@ C89STRINGUTILS_EXPORT int c89stringutils_asprintf(char **str, const char *fmt,
   int rc = -1;
   va_list ap;
 
-  if (str == NULL || fmt == NULL) {
-    LOG_DEBUG("str or fmt is NULL");
+  if (str == NULL) {
+    LOG_DEBUG("str is NULL");
     return -1;
   }
-
   *str = NULL;
+  if (fmt == NULL) {
+    LOG_DEBUG("fmt is NULL");
+    return -1;
+  }
   va_start(ap, fmt);
   rc = c89stringutils_vasprintf(str, fmt, ap);
   va_end(ap);
@@ -1193,17 +1210,20 @@ static int c89stringutils_vjasprintf(char **unto, const char *fmt,
   char *result;
   size_t base_length;
   size_t new_length;
+  int ret = -1;
   int rc = -1;
 
   rc = c89stringutils_vasprintf(&new_part, fmt, args);
 
   if (rc != 0) {
-    return -1;
+    goto cleanup;
   }
 
   if (*unto == NULL) {
     *unto = new_part;
-    return 0;
+    new_part = NULL;
+    ret = 0;
+    goto cleanup;
   }
 
 #if defined(C89STRINGUTILS_HAVE_STRNLEN_S)
@@ -1221,9 +1241,9 @@ static int c89stringutils_vjasprintf(char **unto, const char *fmt,
 #endif
   if (result == NULL) {
     LOG_DEBUG("realloc failed with rc=-1");
-    free(new_part);
-    return -1;
+    goto cleanup;
   }
+  *unto = result;
 
 #if defined(C89STRINGUTILS_HAVE_MEMCPY_S)
   {
@@ -1231,18 +1251,18 @@ static int c89stringutils_vjasprintf(char **unto, const char *fmt,
     rc_cpy = memcpy_s(result + base_length, new_length + 1, new_part,
                       new_length + 1);
     if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
-      free(new_part);
-      free(result);
-      *unto = NULL;
-      return -1;
+      result[base_length] = '\0';
+      goto cleanup;
     }
   }
 #else
   memcpy(result + base_length, new_part, new_length + 1);
 #endif
+  ret = 0;
+
+cleanup:
   free(new_part);
-  *unto = result;
-  return 0;
+  return ret;
 }
 
 C89STRINGUTILS_EXPORT int c89stringutils_jasprintf(char **unto, const char *fmt,

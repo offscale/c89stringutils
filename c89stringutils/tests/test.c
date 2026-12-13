@@ -610,33 +610,49 @@ int mock_CrtSetReportMode(int reportType, int reportMode) {
 #define _CrtSetReportMode mock_CrtSetReportMode
 #endif
 
-int real_main(int argc, char **argv) {
-#if defined(_MSC_VER)
-  {
-    _invalid_parameter_handler old_handler =
-        _set_invalid_parameter_handler(myInvalidParameterHandler);
-    int old_mode;
-    if (old_handler != NULL) {
-      old_mode = 0;
-    }
-    old_mode = _CrtSetReportMode(_CRT_ASSERT, 0);
-    if (old_mode == -1) {
-      return 1;
-    }
-  }
-#endif
-  {
-    c89stringutils_constraint_handler_t old_handler =
-        c89stringutils_set_constraint_handler_s(
-            c89stringutils_ignore_handler_s);
-    if (old_handler != NULL) {
-      old_handler = NULL;
-    }
-  }
+/**
+ * @brief Execute registered greatest test suites.
+ * @param argc Number of arguments.
+ * @param argv Argument values.
+ * @return Runner exit status.
+ */
+static int run_greatest_suites(int argc, char **argv) {
   GREATEST_MAIN_BEGIN();
   RUN_SUITE(strnstr_suite);
   RUN_SUITE(safecrt_suite);
   GREATEST_MAIN_END();
+}
+
+int real_main(int argc, char **argv) {
+  int exit_code = 1;
+  c89stringutils_constraint_handler_t old_constraint_handler = NULL;
+  int constraint_handler_set = 0;
+#if defined(_MSC_VER)
+  _invalid_parameter_handler old_param_handler =
+      _set_invalid_parameter_handler(myInvalidParameterHandler);
+  int old_mode = _CrtSetReportMode(_CRT_ASSERT, 0);
+  if (old_mode == -1) {
+    goto cleanup;
+  }
+#endif
+  old_constraint_handler =
+      c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
+  constraint_handler_set = 1;
+
+  exit_code = run_greatest_suites(argc, argv);
+  goto cleanup;
+
+cleanup:
+  if (constraint_handler_set) {
+    (void)c89stringutils_set_constraint_handler_s(old_constraint_handler);
+  }
+#if defined(_MSC_VER)
+  if (old_mode != -1) {
+    (void)_CrtSetReportMode(_CRT_ASSERT, old_mode);
+  }
+  (void)_set_invalid_parameter_handler(old_param_handler);
+#endif
+  return exit_code;
 }
 
 #undef _CrtSetReportMode

@@ -49,6 +49,7 @@ static int mock_fprintf(FILE *stream, const char *format, ...) {
 
 static int test_amalg(int force_asprintf_fail) {
   char *x = NULL;
+  int ret = 1;
   int rc;
   if (force_asprintf_fail) {
     rc = -1;
@@ -57,23 +58,23 @@ static int test_amalg(int force_asprintf_fail) {
   }
 
   if (rc == 0 && x != NULL) {
-    {
-      int print_rc = printf("%s\n", x);
-      if (print_rc < 0) {
-        free(x);
-        return 1;
-      }
+    int print_rc = printf("%s\n", x);
+    if (print_rc < 0) {
+      goto cleanup;
     }
-    free(x);
-    return 0;
+    ret = 0;
+    goto cleanup;
   }
   {
     int print_rc = fprintf(stderr, "Failed: rc = %d, x = %p\n", rc, (void *)x);
     if (print_rc < 0) {
-      return 1;
+      goto cleanup;
     }
   }
-  return 1;
+
+cleanup:
+  c89stringutils_free(x);
+  return ret;
 }
 
 #undef printf
