@@ -21,7 +21,7 @@ repos:
         types_or: [c, c++]
       - id: build-gcc
         name: Build (GCC)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" build gcc
+        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build gcc
         language: python
         pass_filenames: false
       - id: test-gcc
@@ -31,7 +31,7 @@ repos:
         pass_filenames: false
       - id: build-clang
         name: Build (Clang)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" build clang
+        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build clang
         language: python
         pass_filenames: false
       - id: test-clang
@@ -41,7 +41,7 @@ repos:
         pass_filenames: false
       - id: build-msvc
         name: Build (MSVC)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" build msvc
+        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build msvc
         language: python
         pass_filenames: false
       - id: test-msvc
@@ -51,7 +51,7 @@ repos:
         pass_filenames: false
       - id: build-mingw
         name: Build (MinGW)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" build mingw
+        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build mingw
         language: python
         pass_filenames: false
       - id: test-mingw
@@ -82,7 +82,7 @@ repos:
         additional_dependencies: [libclang]
       - id: update-shields
         name: Update README Shields
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" shields
+        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" shields
         language: python
         additional_dependencies: [gcovr]
         pass_filenames: false

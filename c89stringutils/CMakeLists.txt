@@ -1,150 +1,167 @@
-get_filename_component(LIBRARY_NAME "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
-
-set(Header_Files "c89stringutils_string_extras.h" "c89stringutils_log.h" "c89stringutils_safecrt.h")
-source_group("Header Files" FILES "${Header_Files}")
-
-set(Source_Files "c89stringutils_string_extras.c" "c89stringutils_safecrt.c")
-source_group("Source Files" FILES "${Source_Files}")
-
-add_library("${LIBRARY_NAME}" "${Header_Files}" "${Source_Files}")
-if (NOT TARGET "${PROJECT_NAME}::${LIBRARY_NAME}")
-    add_library("${PROJECT_NAME}::${LIBRARY_NAME}" ALIAS "${LIBRARY_NAME}")
+add_library(c89stringutils)
+if (NOT TARGET c89stringutils::c89stringutils)
+    add_library(c89stringutils::c89stringutils ALIAS c89stringutils)
 endif ()
 
-c89stringutils_configure_target("${LIBRARY_NAME}")
+target_sources(c89stringutils
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_safecrt.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_string_extras.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_log.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_safecrt.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_string_extras.h"
+)
 
-target_include_directories(
-        "${LIBRARY_NAME}"
-        PUBLIC
+c89stringutils_configure_target(c89stringutils)
+
+target_include_directories(c89stringutils
+    PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
         "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 
-set_target_properties(
-        "${LIBRARY_NAME}"
-        PROPERTIES
-        LINKER_LANGUAGE C
-        VERSION "${${PROJECT_NAME}_VERSION}"
-        SOVERSION "${${PROJECT_NAME}_VERSION_MAJOR}"
+include(GenerateExportHeader)
+generate_export_header(c89stringutils
+    EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/c89stringutils_export.h"
 )
 
-include(GenerateExportHeader)
-set(_export_file "${PROJECT_BINARY_DIR}/${LIBRARY_NAME}_export.h")
-generate_export_header("${LIBRARY_NAME}" EXPORT_FILE_NAME "${_export_file}")
+set_target_properties(c89stringutils PROPERTIES
+    LINKER_LANGUAGE C
+    VERSION "${PROJECT_VERSION}"
+    SOVERSION "${PROJECT_VERSION_MAJOR}"
+)
+set_property(TARGET c89stringutils PROPERTY PUBLIC_HEADER
+    "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_log.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_safecrt.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_string_extras.h"
+    "${PROJECT_BINARY_DIR}/c89stringutils_export.h"
+    "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.h"
+)
+
+################
+# Amalgamation #
+################
+
+function(_c89stringutils_generate_amalgamation out_file config_file)
+    macro(_c89su_read_part out_var rel_file)
+        set(_src "${CMAKE_CURRENT_SOURCE_DIR}/${rel_file}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_src}")
+        file(READ "${_src}" "${out_var}")
+        string(REPLACE "\r\n" "\n" "${out_var}" "${${out_var}}")
+    endmacro()
+
+    _c89su_read_part(_export "c89stringutils_export_pregen.h")
+    _c89su_read_part(_log "c89stringutils_log.h")
+    _c89su_read_part(_safecrt_h "c89stringutils_safecrt.h")
+    _c89su_read_part(_extras_h "c89stringutils_string_extras.h")
+    _c89su_read_part(_safecrt_c "c89stringutils_safecrt.c")
+    _c89su_read_part(_stb "stb_sprintf.h")
+    _c89su_read_part(_extras_c "c89stringutils_string_extras.c")
+
+    file(READ "${config_file}" _config)
+    string(REPLACE "\r\n" "\n" _config "${_config}")
+
+    string(REPLACE "#include \"stb_sprintf.h\"" "${_stb}" _extras_c "${_extras_c}")
+
+    foreach (_part _export _log _safecrt_h _extras_h _safecrt_c _extras_c)
+        string(REGEX REPLACE "#ifdef __cplusplus\n(extern \"C\" [{]|[}])\n#endif /\\* __cplusplus \\*/\n?" "" ${_part} "${${_part}}")
+        string(REGEX REPLACE "/\\* clang-format (off|on) \\*/\n?" "" ${_part} "${${_part}}")
+        string(REGEX REPLACE "#include (<[^>]+>|\"c89stringutils[^\"]*\")[^\n]*\n?" "" ${_part} "${${_part}}")
+    endforeach ()
+
+    file(WRITE "${out_file}"
+        "/* c89stringutils Amalgamation STB-style */\n\n"
+        "#ifndef C89STRINGUTILS_AMALGAMATION_H\n"
+        "#define C89STRINGUTILS_AMALGAMATION_H\n\n"
+        "/* clang-format off */\n"
+        "#include <stdarg.h>\n"
+        "#include <stddef.h>\n"
+        "#include <stdio.h>\n"
+        "#include <stdlib.h>\n"
+        "#include <string.h>\n"
+        "#include <errno.h>\n"
+        "#include <ctype.h>\n"
+        "#include <limits.h>\n\n"
+        "${_export}\n\n"
+        "${_config}\n\n"
+        "#if defined(C89STRINGUTILS_HAVE_WCHAR_H)\n#include <wchar.h>\n#endif\n"
+        "#if defined(C89STRINGUTILS_HAVE_SYS_PARAM_H)\n#include <sys/param.h>\n#endif\n"
+        "#if defined(C89STRINGUTILS_HAVE_STRINGS_H)\n#include <strings.h>\n#endif\n"
+        "/* clang-format on */\n\n"
+        "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */\n\n"
+        "${_log}\n\n"
+        "${_extras_h}\n\n"
+        "${_safecrt_h}\n\n"
+        "#ifdef C89STRINGUTILS_IMPLEMENTATION\n\n"
+        "${_safecrt_c}\n\n"
+        "${_extras_c}\n\n"
+        "#endif /* C89STRINGUTILS_IMPLEMENTATION */\n\n"
+        "#ifdef __cplusplus\n}\n#endif /* __cplusplus */\n\n"
+        "#endif /* C89STRINGUTILS_AMALGAMATION_H */\n"
+    )
+endfunction()
+
+if (C89STRINGUTILS_BUILD_AMALGAMATION)
+    _c89stringutils_generate_amalgamation(
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}_amalgamation.h"
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.h"
+    )
+    set_property(TARGET c89stringutils APPEND PROPERTY PUBLIC_HEADER
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}_amalgamation.h"
+    )
+
+    add_library(c89stringutils_amalgamation INTERFACE)
+    if (NOT TARGET c89stringutils::amalgamation)
+        add_library(c89stringutils::amalgamation ALIAS c89stringutils_amalgamation)
+    endif ()
+    target_include_directories(c89stringutils_amalgamation
+        INTERFACE
+            "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+endif ()
 
 #################
 # Install rules #
 #################
 
-if (${PROJECT_PREFIX}_INSTALL)
-    install(TARGETS "${LIBRARY_NAME}"
-            EXPORT "${LIBRARY_NAME}Targets"
-            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(EXPORT "${LIBRARY_NAME}Targets"
-            NAMESPACE "${PROJECT_NAME}::"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/${LIBRARY_NAME}")
+function(_c89stringutils_install_package)
+    include(CMakePackageConfigHelpers)
 
-    install(FILES ${Header_Files} "${_export_file}"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    set(_pkg_dir "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}")
+    set(_cfg_out "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.cmake")
+    set(_ver_out "${PROJECT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake")
+
+    install(TARGETS c89stringutils
+        EXPORT c89stringutilsTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        PUBLIC_HEADER DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    )
+    install(EXPORT c89stringutilsTargets
+        NAMESPACE "${PROJECT_NAME}::"
+        DESTINATION "${_pkg_dir}"
+    )
+
+    configure_package_config_file(
+        "${PROJECT_SOURCE_DIR}/cmake/Config.cmake.in"
+        "${_cfg_out}"
+        INSTALL_DESTINATION "${_pkg_dir}"
+        NO_SET_AND_CHECK_MACRO
+        NO_CHECK_REQUIRED_COMPONENTS_MACRO
+    )
+    write_basic_package_version_file(
+        "${_ver_out}"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY AnyNewerVersion
+    )
+    install(FILES "${_cfg_out}" "${_ver_out}"
+        DESTINATION "${_pkg_dir}"
+    )
+endfunction()
+
+if (C89STRINGUTILS_INSTALL)
+    _c89stringutils_install_package()
 endif ()
-
-option(C89STRINGUTILS_BUILD_AMALGAMATION "Generate STB-style single-file header amalgamation" OFF)
-if (C89STRINGUTILS_BUILD_AMALGAMATION)
-    set(amalg_file "${PROJECT_BINARY_DIR}/${PROJECT_NAME}_amalgamation.h")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "c89stringutils_export_pregen.h"
-        "c89stringutils_log.h"
-        "c89stringutils_safecrt.h"
-        "c89stringutils_string_extras.h"
-        "c89stringutils_safecrt.c"
-        "c89stringutils_string_extras.c"
-        "stb_sprintf.h")
-
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_export_pregen.h" amalg_export)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_log.h" amalg_log)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_safecrt.h" amalg_safecrt_header)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_string_extras.h" amalg_header)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_safecrt.c" amalg_safecrt_source)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/stb_sprintf.h" amalg_stb)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/c89stringutils_string_extras.c" amalg_source)
-    file(READ "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.h" amalg_config)
-
-    string(REPLACE "#include \"c89stringutils_export.h\"" "" amalg_header "${amalg_header}")
-    string(REPLACE "#include \"c89stringutilsConfig.h\"" "" amalg_header "${amalg_header}")
-    string(REPLACE "#include \"c89stringutils_export.h\"" "" amalg_log "${amalg_log}")
-    string(REPLACE "#include \"c89stringutilsConfig.h\"" "" amalg_log "${amalg_log}")
-    string(REPLACE "#include \"c89stringutils_safecrt.h\"" "" amalg_safecrt_source "${amalg_safecrt_source}")
-    string(REPLACE "#include \"c89stringutils_export.h\"" "" amalg_safecrt_header "${amalg_safecrt_header}")
-    string(REPLACE "#include \"c89stringutils_string_extras.h\"" "" amalg_safecrt_header "${amalg_safecrt_header}")
-    string(REPLACE "#include \"c89stringutils_log.h\"" "" amalg_safecrt_source "${amalg_safecrt_source}")
-    string(REPLACE "#include \"c89stringutils_string_extras.h\"" "" amalg_source "${amalg_source}")
-    string(REPLACE "#include \"c89stringutils_safecrt.h\"" "" amalg_source "${amalg_source}")
-    string(REPLACE "#include \"c89stringutils_log.h\"" "" amalg_source "${amalg_source}")
-    string(REPLACE "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */" "" amalg_stb "${amalg_stb}")
-    string(REPLACE "#ifdef __cplusplus\n}\n#endif /* __cplusplus */" "" amalg_stb "${amalg_stb}")
-    string(REPLACE "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */" "" amalg_export "${amalg_export}")
-    string(REPLACE "#ifdef __cplusplus\n}\n#endif /* __cplusplus */" "" amalg_export "${amalg_export}")
-    string(REPLACE "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */" "" amalg_log "${amalg_log}")
-    string(REPLACE "#ifdef __cplusplus\n}\n#endif /* __cplusplus */" "" amalg_log "${amalg_log}")
-    string(REPLACE "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */" "" amalg_header "${amalg_header}")
-    string(REPLACE "#ifdef __cplusplus\n}\n#endif /* __cplusplus */" "" amalg_header "${amalg_header}")
-    string(REPLACE "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */" "" amalg_safecrt_header "${amalg_safecrt_header}")
-    string(REPLACE "#ifdef __cplusplus\n}\n#endif /* __cplusplus */" "" amalg_safecrt_header "${amalg_safecrt_header}")
-
-    foreach(_amalg_var amalg_export amalg_log amalg_header amalg_safecrt_header amalg_safecrt_source amalg_stb amalg_source)
-        string(REPLACE "/* clang-format off */\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "/* clang-format on */\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "/* clang-format off */" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "/* clang-format on */" "" ${_amalg_var} "${${_amalg_var}}")
-    endforeach()
-
-    string(REPLACE "#include <stdarg.h> /* for va_arg(), va_list() */\n" "" amalg_stb "${amalg_stb}")
-    string(REPLACE "#include <stddef.h> /* size_t, ptrdiff_t */\n" "" amalg_stb "${amalg_stb}")
-    string(REPLACE "#include \"stb_sprintf.h\"" "${amalg_stb}" amalg_source "${amalg_source}")
-
-    foreach(_amalg_var amalg_log amalg_header amalg_safecrt_header amalg_safecrt_source amalg_source)
-        string(REPLACE "#include <stdarg.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <stddef.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <stdio.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <stdlib.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <string.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <errno.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <ctype.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <limits.h> /* for INT_MAX */\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <limits.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <wchar.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <sys/param.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-        string(REPLACE "#include <strings.h>\n" "" ${_amalg_var} "${${_amalg_var}}")
-    endforeach()
-
-    set(amalgamation "/* c89stringutils Amalgamation STB-style */\n\n")
-    string(APPEND amalgamation "#ifndef C89STRINGUTILS_AMALGAMATION_H\n#define C89STRINGUTILS_AMALGAMATION_H\n\n")
-    string(APPEND amalgamation "/* clang-format off */\n")
-    string(APPEND amalgamation "#include <stdarg.h>\n#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <errno.h>\n#include <ctype.h>\n#include <limits.h>\n\n")
-    string(APPEND amalgamation "${amalg_export}\n\n")
-    string(APPEND amalgamation "${amalg_config}\n\n")
-    string(APPEND amalgamation "#if defined(C89STRINGUTILS_HAVE_WCHAR_H)\n#include <wchar.h>\n#endif\n")
-    string(APPEND amalgamation "#if defined(C89STRINGUTILS_HAVE_SYS_PARAM_H)\n#include <sys/param.h>\n#endif\n")
-    string(APPEND amalgamation "#if defined(C89STRINGUTILS_HAVE_STRINGS_H)\n#include <strings.h>\n#endif\n")
-    string(APPEND amalgamation "/* clang-format on */\n\n")
-    string(APPEND amalgamation "#ifdef __cplusplus\nextern \"C\" {\n#endif /* __cplusplus */\n\n")
-    string(APPEND amalgamation "${amalg_log}\n\n")
-    string(APPEND amalgamation "${amalg_header}\n\n")
-    string(APPEND amalgamation "${amalg_safecrt_header}\n\n")
-    string(APPEND amalgamation "#ifdef C89STRINGUTILS_IMPLEMENTATION\n\n")
-    string(APPEND amalgamation "${amalg_safecrt_source}\n\n")
-    string(APPEND amalgamation "${amalg_source}\n\n")
-    string(APPEND amalgamation "#endif /* C89STRINGUTILS_IMPLEMENTATION */\n\n")
-    string(APPEND amalgamation "#ifdef __cplusplus\n}\n#endif /* __cplusplus */\n\n")
-    string(APPEND amalgamation "#endif /* C89STRINGUTILS_AMALGAMATION_H */\n")
-
-    file(WRITE "${amalg_file}" "${amalgamation}")
-
-    if (${PROJECT_PREFIX}_INSTALL)
-        install(FILES "${amalg_file}"
-                DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-    endif ()
-endif()
