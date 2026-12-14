@@ -630,8 +630,19 @@ int real_main(int argc, char **argv) {
 #if defined(_MSC_VER)
   _invalid_parameter_handler old_param_handler =
       _set_invalid_parameter_handler(myInvalidParameterHandler);
-  int old_mode = _CrtSetReportMode(_CRT_ASSERT, 0);
-  if (old_mode == -1) {
+  int old_assert_mode = -1;
+  int old_error_mode = -1;
+  int old_warn_mode = -1;
+  old_assert_mode = _CrtSetReportMode(_CRT_ASSERT, 0);
+  if (old_assert_mode == -1) {
+    goto cleanup;
+  }
+  old_error_mode = _CrtSetReportMode(_CRT_ERROR, 0);
+  if (old_error_mode == -1) {
+    goto cleanup;
+  }
+  old_warn_mode = _CrtSetReportMode(_CRT_WARN, 0);
+  if (old_warn_mode == -1) {
     goto cleanup;
   }
 #endif
@@ -647,8 +658,14 @@ cleanup:
     (void)c89stringutils_set_constraint_handler_s(old_constraint_handler);
   }
 #if defined(_MSC_VER)
-  if (old_mode != -1) {
-    (void)_CrtSetReportMode(_CRT_ASSERT, old_mode);
+  if (old_warn_mode != -1) {
+    (void)_CrtSetReportMode(_CRT_WARN, old_warn_mode);
+  }
+  if (old_error_mode != -1) {
+    (void)_CrtSetReportMode(_CRT_ERROR, old_error_mode);
+  }
+  if (old_assert_mode != -1) {
+    (void)_CrtSetReportMode(_CRT_ASSERT, old_assert_mode);
   }
   (void)_set_invalid_parameter_handler(old_param_handler);
 #endif
@@ -659,10 +676,12 @@ cleanup:
 
 int main(int argc, char **argv) {
 #if defined(_MSC_VER)
+  int rc;
   g_mock_CrtSetReportMode_fail = 1;
-  if (real_main(argc, argv) != 1)
-    return 1;
+  rc = real_main(argc, argv);
   g_mock_CrtSetReportMode_fail = 0;
+  if (rc != 1)
+    return 1;
 #endif
   return real_main(argc, argv);
 }

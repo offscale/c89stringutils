@@ -9,6 +9,7 @@
 #include <greatest.h>
 
 #include <c89stringutils_string_extras.h>
+#include <c89stringutils_safecrt.h>
 #include <c89stringutils_log.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -148,15 +149,21 @@ cleanup:
  * @return enum test result
  */
 TEST x_asprintf_should_fail(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char sentinel = 'x';
   char *s = &sentinel;
   int rc;
   rc = c89stringutils_asprintf(NULL, "foo");
-  ASSERT_EQ(-1, rc);
+  ASSERT_EQ_CLEANUP(-1, rc);
   rc = c89stringutils_asprintf(&s, NULL);
-  ASSERT_EQ(-1, rc);
-  ASSERT_EQ(NULL, s);
-  PASS();
+  ASSERT_EQ_CLEANUP(-1, rc);
+  ASSERT_EQ_CLEANUP(NULL, s);
+
+cleanup:
+  if (s != &sentinel) {
+    c89stringutils_free(s);
+  }
+  return res;
 }
 
 /**
@@ -462,15 +469,21 @@ cleanup:
  * @return enum test result
  */
 TEST x_vasprintf_should_fail(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char sentinel = 'x';
   char *s = &sentinel;
   int rc;
   rc = test_vasprintf_wrapper(NULL, "test %d", 123);
-  ASSERT_EQ(-1, rc);
+  ASSERT_EQ_CLEANUP(-1, rc);
   rc = test_vasprintf_wrapper(&s, NULL);
-  ASSERT_EQ(-1, rc);
-  ASSERT_EQ(NULL, s);
-  PASS();
+  ASSERT_EQ_CLEANUP(-1, rc);
+  ASSERT_EQ_CLEANUP(NULL, s);
+
+cleanup:
+  if (s != &sentinel) {
+    c89stringutils_free(s);
+  }
+  return res;
 }
 
 /**
@@ -523,28 +536,33 @@ cleanup:
  * @return enum test result
  */
 TEST x_strcpy_s_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[20];
   errno_t rc;
+  c89stringutils_constraint_handler_t old =
+      c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
 
   rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", buf);
 
   rc = c89stringutils_strcpy_s(NULL, sizeof(buf), "hello");
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strcpy_s(buf, 0, "hello");
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strcpy_s(buf, sizeof(buf), NULL);
-  ASSERT_EQ(22, rc);
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(22, rc);
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
   rc = c89stringutils_strcpy_s(buf, 5, "hello");
-  ASSERT_EQ(34, rc); /* ERANGE */
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
-  PASS();
+cleanup:
+  (void)c89stringutils_set_constraint_handler_s(old);
+  return res;
 }
 
 /**
@@ -552,42 +570,47 @@ TEST x_strcpy_s_should_succeed(void) {
  * @return enum test result
  */
 TEST x_strncpy_s_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[20];
   errno_t rc;
+  c89stringutils_constraint_handler_t old =
+      c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
 
   rc = c89stringutils_strncpy_s(buf, sizeof(buf), "hello", 10);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", buf);
 
   rc = c89stringutils_strncpy_s(buf, sizeof(buf), "hello world", 5);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", buf);
 
   rc = c89stringutils_strncpy_s(buf, sizeof(buf), "hello",
                                 (rsize_t)-1); /* _TRUNCATE */
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello", buf);
 
   rc = c89stringutils_strncpy_s(buf, 6, "hello world", (rsize_t)-1);
-  ASSERT_EQ(80, rc); /* STRUNCATE / ERANGE depending on platform, Windows says
-                        STRUNCATE which is 80 */
-  ASSERT_STR_EQ("hello", buf);
+  ASSERT_EQ_CLEANUP(80, rc); /* STRUNCATE / ERANGE depending on platform,
+                                Windows says STRUNCATE which is 80 */
+  ASSERT_STR_EQ_CLEANUP("hello", buf);
 
   rc = c89stringutils_strncpy_s(NULL, sizeof(buf), "hello", 10);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strncpy_s(buf, 0, "hello", 10);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strncpy_s(buf, sizeof(buf), NULL, 10);
-  ASSERT_EQ(22, rc);
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(22, rc);
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
   rc = c89stringutils_strncpy_s(buf, 5, "hello world", 10);
-  ASSERT_EQ(34, rc); /* ERANGE */
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
-  PASS();
+cleanup:
+  (void)c89stringutils_set_constraint_handler_s(old);
+  return res;
 }
 
 /**
@@ -595,38 +618,44 @@ TEST x_strncpy_s_should_succeed(void) {
  * @return enum test result
  */
 TEST x_strcat_s_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[20] = "hello";
   errno_t rc;
+  c89stringutils_constraint_handler_t old =
+      c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
 
   rc = c89stringutils_strcat_s(buf, sizeof(buf), " world");
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello world", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello world", buf);
 
   rc = c89stringutils_strcat_s(NULL, sizeof(buf), "!");
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strcat_s(buf, 0, "!");
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strcat_s(buf, sizeof(buf), NULL);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strcpy_s(buf, sizeof(buf), "1234567890123456789");
+  ASSERT_EQ_CLEANUP(0, rc);
   rc = c89stringutils_strcat_s(buf, sizeof(buf), "!");
-  ASSERT_EQ(34, rc); /* ERANGE */
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
   rc = c89stringutils_strcpy_s(buf, sizeof(buf), "");
-  ASSERT_EQ(0, rc);
+  ASSERT_EQ_CLEANUP(0, rc);
   rc = c89stringutils_strcat_s(buf, 5, "123456");
-  ASSERT_EQ(34, rc); /* ERANGE when strlen(src) >= destsz */
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE when strlen(src) >= destsz */
 
   /* buffer not null terminated */
   memset(buf, 'A', sizeof(buf));
   rc = c89stringutils_strcat_s(buf, sizeof(buf), "!");
-  ASSERT(rc == 22 || rc == 34); /* EINVAL or ERANGE */
+  ASSERT_CLEANUP(rc == 22 || rc == 34); /* EINVAL or ERANGE */
 
-  PASS();
+cleanup:
+  (void)c89stringutils_set_constraint_handler_s(old);
+  return res;
 }
 
 /**
@@ -634,76 +663,81 @@ TEST x_strcat_s_should_succeed(void) {
  * @return enum test result
  */
 TEST x_strncat_s_should_succeed(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[20] = "hello";
   errno_t rc;
+  c89stringutils_constraint_handler_t old =
+      c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
 
   rc = c89stringutils_strncat_s(buf, sizeof(buf), " world", 6);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello world", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello world", buf);
 
   {
     errno_t cpy_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
-    ASSERT_EQ(0, cpy_rc);
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
   }
   rc = c89stringutils_strncat_s(buf, sizeof(buf), " world!", 6);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello world", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello world", buf);
 
   rc = c89stringutils_strncat_s(buf, sizeof(buf), "!", 5);
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello world!", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello world!", buf);
 
   {
     errno_t cpy_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
-    ASSERT_EQ(0, cpy_rc);
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
   }
   rc = c89stringutils_strncat_s(buf, sizeof(buf), " world",
                                 (rsize_t)-1); /* _TRUNCATE */
-  ASSERT_EQ(0, rc);
-  ASSERT_STR_EQ("hello world", buf);
+  ASSERT_EQ_CLEANUP(0, rc);
+  ASSERT_STR_EQ_CLEANUP("hello world", buf);
 
   {
     errno_t cpy_rc =
         c89stringutils_strcpy_s(buf, sizeof(buf), "12345678901234");
-    ASSERT_EQ(0, cpy_rc);
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
   }
   rc = c89stringutils_strncat_s(buf, sizeof(buf), "567890",
                                 (rsize_t)-1); /* _TRUNCATE */
-  ASSERT_EQ(80, rc);                          /* STRUNCATE */
-  ASSERT_STR_EQ("1234567890123456789", buf);
+  ASSERT_EQ_CLEANUP(80, rc);                  /* STRUNCATE */
+  ASSERT_STR_EQ_CLEANUP("1234567890123456789", buf);
 
   {
     errno_t cpy_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "");
-    ASSERT_EQ(0, cpy_rc);
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
   }
   rc = c89stringutils_strncat_s(buf, 5, "123456", (rsize_t)-1);
-  ASSERT_EQ(80, rc); /* STRUNCATE when strlen(src) >= destsz */
-  ASSERT_STR_EQ("1234", buf);
+  ASSERT_EQ_CLEANUP(80, rc); /* STRUNCATE when strlen(src) >= destsz */
+  ASSERT_STR_EQ_CLEANUP("1234", buf);
 
   rc = c89stringutils_strncat_s(NULL, sizeof(buf), "!", 1);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strncat_s(buf, 0, "!", 1);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   rc = c89stringutils_strncat_s(buf, sizeof(buf), NULL, 1);
-  ASSERT_EQ(22, rc);
+  ASSERT_EQ_CLEANUP(22, rc);
 
   {
     errno_t cpy_rc =
         c89stringutils_strcpy_s(buf, sizeof(buf), "1234567890123456789");
-    ASSERT_EQ(0, cpy_rc);
+    ASSERT_EQ_CLEANUP(0, cpy_rc);
   }
   rc = c89stringutils_strncat_s(buf, sizeof(buf), "!", 1);
-  ASSERT_EQ(34, rc); /* ERANGE */
-  ASSERT_EQ('\0', buf[0]);
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+  ASSERT_EQ_CLEANUP('\0', buf[0]);
 
   /* buffer not null terminated */
   memset(buf, 'A', sizeof(buf));
   rc = c89stringutils_strncat_s(buf, sizeof(buf), "!", 1);
-  ASSERT_EQ(22, rc); /* EINVAL */
+  ASSERT_EQ_CLEANUP(22, rc); /* EINVAL */
 
-  PASS();
+cleanup:
+  (void)c89stringutils_set_constraint_handler_s(old);
+  return res;
 }
 
 /**
@@ -754,6 +788,8 @@ extern int g_mock_vsnprintf_fail_on_large_size;
 TEST x_mock_failures(void) {
   enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char *s = NULL;
+  char sentinel = 'x';
+  char *sptr = &sentinel;
   int rc;
 #if !defined(C89STRINGUTILS_HAVE_STRERROR_S)
   size_t len;
@@ -895,8 +931,6 @@ TEST x_mock_failures(void) {
     {
       int (*vasprintf_fn)(char **, const char *, va_list) =
           c89stringutils_vasprintf;
-      char sentinel = 'x';
-      char *sptr = &sentinel;
       va_list empty_va;
       int vrc;
       memset(&empty_va, 0, sizeof(empty_va));
@@ -914,7 +948,9 @@ TEST x_mock_failures(void) {
   ASSERT_EQ_CLEANUP(0u, len);
   {
     char err_s_buf[10];
+    err_s_buf[0] = 'X';
     ASSERT_EQ_CLEANUP(22, c89stringutils_strerror_s(err_s_buf, 10, 9999));
+    ASSERT_EQ_CLEANUP('\0', err_s_buf[0]);
   }
   g_mock_malloc_fail = 1;
   ASSERT_EQ_CLEANUP(-1, c89stringutils_asprintf(&s, "test"));
@@ -934,6 +970,9 @@ cleanup:
   g_mock_vsnprintf_ret2 = 0;
   g_mock_vsnprintf_fail_on_large_size = 0;
   g_mock_strerror_null = 0;
+  if (sptr != &sentinel) {
+    c89stringutils_free(sptr);
+  }
   free(s);
   return res;
 }
@@ -1008,6 +1047,7 @@ extern int g_mock_strcpy_s_countdown;
 extern int g_mock_strcat_s_countdown;
 extern int g_mock_ungetc_countdown;
 extern int g_mock_fprintf_countdown;
+extern int g_mock_fopen_fail;
 
 static void mock_reset_cb(void *data) {
   if (data != NULL) {
@@ -1019,6 +1059,7 @@ static void mock_reset_cb(void *data) {
   g_mock_vsnprintf_ret = 0;
   g_mock_strerror_null = 0;
   g_mock_log_debug_fail = 0;
+  g_mock_fopen_fail = 0;
   g_mock_vsnprintf_fail_call = 0;
   g_mock_vsnprintf_call_count = 0;
   g_mock_vsnprintf_ret2 = 0;
@@ -1034,55 +1075,83 @@ static void mock_reset_cb(void *data) {
 #if defined(C89STRINGUTILS_FORCE_FALLBACKS)
 TEST x_mock_strncpy_s_failure(void) {
 #if defined(C89STRINGUTILS_HAVE_STRNCPY_S)
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[256];
   int rc;
   g_mock_strncpy_s_countdown = 0;
   rc = c89stringutils_strerror_s(buf, sizeof(buf), 9999);
-  ASSERT(rc == 34); /* ERANGE */
+  g_mock_strncpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
 
   g_mock_strncpy_s_countdown = 0;
   rc = c89stringutils_strerror_s(buf, sizeof(buf), 400);
-  ASSERT(rc == 34); /* ERANGE */
-#endif
+  g_mock_strncpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+
+cleanup:
+  g_mock_strncpy_s_countdown = -1;
+  return res;
+#else
   PASS();
+#endif
 }
 
 TEST x_mock_memcpy_s_failure(void) {
 #if defined(C89STRINGUTILS_HAVE_MEMCPY_S)
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[256];
   int rc;
+  errno_t cpy_rc;
 
-  c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
+  cpy_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
+  ASSERT_EQ_CLEANUP(0, cpy_rc);
   g_mock_memcpy_s_countdown = 0;
   rc = c89stringutils_strncat_s(buf, sizeof(buf), " world!", 6);
-  ASSERT(rc == 34); /* ERANGE */
+  g_mock_memcpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
 
   g_mock_memcpy_s_countdown = 0;
   rc = c89stringutils_strncat_s(buf, sizeof(buf), " world!", (rsize_t)-1);
-  ASSERT(rc == 34); /* ERANGE */
+  g_mock_memcpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
 
   g_mock_memcpy_s_countdown = 1;
   rc = c89stringutils_strncat_s(buf, 15, "01234567890", (rsize_t)-1);
-  ASSERT(rc == 34 || rc == 80);
+  g_mock_memcpy_s_countdown = -1;
+  ASSERT_CLEANUP(rc == 34 || rc == 80);
 
-  c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
+  cpy_rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
+  ASSERT_EQ_CLEANUP(0, cpy_rc);
   g_mock_memcpy_s_countdown = 0;
   rc = c89stringutils_strcat_s(buf, sizeof(buf), " world!");
-  ASSERT(rc == 34);
-#endif
+  g_mock_memcpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc);
+
+cleanup:
+  g_mock_memcpy_s_countdown = -1;
+  return res;
+#else
   PASS();
+#endif
 }
 
 TEST x_mock_strcpy_s_failure(void) {
 #if defined(C89STRINGUTILS_HAVE_STRCPY_S)
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   char buf[256];
   int rc;
 
   g_mock_strcpy_s_countdown = 0;
   rc = c89stringutils_strcpy_s(buf, sizeof(buf), "hello");
-  ASSERT(rc == 34); /* ERANGE */
-#endif
+  g_mock_strcpy_s_countdown = -1;
+  ASSERT_EQ_CLEANUP(34, rc); /* ERANGE */
+
+cleanup:
+  g_mock_strcpy_s_countdown = -1;
+  return res;
+#else
   PASS();
+#endif
 }
 #endif
 

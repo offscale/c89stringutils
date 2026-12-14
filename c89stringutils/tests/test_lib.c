@@ -36,16 +36,24 @@ int main(void) {
   errno_t err_rc;
   int rc;
   int scanned = 0;
+#if defined(_MSC_VER) && defined(_DEBUG)
+  int crt_modes_set = 0;
+  int old_assert_mode = -1;
+  int old_error_mode = -1;
+  _HFILE old_assert_file = _CRTDBG_HFILE_ERROR;
+  _HFILE old_error_file = _CRTDBG_HFILE_ERROR;
+#endif
 
 #if defined(_MSC_VER) && defined(_DEBUG)
 #if defined(_DLL) && (defined(_WIN32) || defined(_WIN64))
   if (!test_lib_on_wine())
 #endif
   {
-    _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
-    _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
-    _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
-    _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+    old_assert_mode = _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+    old_assert_file = _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+    old_error_mode = _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE);
+    old_error_file = _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
+    crt_modes_set = 1;
   }
 #endif
 
@@ -89,5 +97,21 @@ int main(void) {
 
 cleanup:
   c89stringutils_free(dyn);
+#if defined(_MSC_VER) && defined(_DEBUG)
+  if (crt_modes_set) {
+    if (old_error_file != _CRTDBG_HFILE_ERROR) {
+      (void)_CrtSetReportFile(_CRT_ERROR, old_error_file);
+    }
+    if (old_error_mode != -1) {
+      (void)_CrtSetReportMode(_CRT_ERROR, old_error_mode);
+    }
+    if (old_assert_file != _CRTDBG_HFILE_ERROR) {
+      (void)_CrtSetReportFile(_CRT_ASSERT, old_assert_file);
+    }
+    if (old_assert_mode != -1) {
+      (void)_CrtSetReportMode(_CRT_ASSERT, old_assert_mode);
+    }
+  }
+#endif
   return exit_code;
 }

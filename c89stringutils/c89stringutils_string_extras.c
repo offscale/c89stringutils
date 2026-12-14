@@ -328,12 +328,12 @@ static int fallback_vsnprintf(char *buffer, size_t count, const char *format,
     rc = _vsnprintf_s(buffer, count, _TRUNCATE, format, args_copy);
     va_end(args_copy);
     if (rc < 0) {
+      buffer[count - 1] = '\0';
       rc = _vscprintf(format, args);
       if (rc < 0) {
         LOG_DEBUG("_vscprintf failed with rc=%d", rc);
         return rc;
       }
-      buffer[count - 1] = '\0';
     }
   }
 #elif defined(C89STRINGUTILS_HAVE_VSNPRINTF)
@@ -343,13 +343,23 @@ static int fallback_vsnprintf(char *buffer, size_t count, const char *format,
     return rc;
   }
 #elif defined(C89STRINGUTILS_HAVE__VSNPRINTF)
+#if defined(C89STRINGUTILS_HAVE__VSCPRINTF)
+  {
+    va_list args_copy;
+    VA_COPY(args_copy, args);
+    rc = _vsnprintf(buffer, count, format, args_copy);
+    va_end(args_copy);
+    if (rc < 0 || (size_t)rc == count) {
+      buffer[count - 1] = '\0';
+      rc = _vscprintf(format, args);
+    }
+  }
+#else
   rc = _vsnprintf(buffer, count, format, args);
   if (rc < 0 || (size_t)rc == count) {
-#if defined(C89STRINGUTILS_HAVE__VSCPRINTF)
-    rc = _vscprintf(format, args);
-#endif
     buffer[count - 1] = '\0';
   }
+#endif
 #endif
   return rc;
 #endif
@@ -361,6 +371,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strerror_s(char *s,
                                                         errno_t errnum) {
   if (s == NULL || maxsize == 0)
     return (errno_t)C89STRINGUTILS_EINVAL;
+  s[0] = '\0';
 #if defined(C89STRINGUTILS_HAVE_STRERROR_R)
 #if defined(C89STRINGUTILS_STRERROR_R_CHAR_P)
   {
@@ -374,6 +385,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strerror_s(char *s,
         errno_t rc_cpy;
         rc_cpy = strncpy_s(s, maxsize, res, maxsize - 1);
         if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+          s[0] = '\0';
           LOG_DEBUG("strncpy_s failed with rc=%d", (int)rc_cpy);
           return rc_cpy;
         }
@@ -389,6 +401,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strerror_s(char *s,
   {
     int rc = strerror_r(errnum, s, maxsize);
     if (rc != 0) {
+      s[0] = '\0';
       LOG_DEBUG("strerror_r failed with rc=%d", rc);
       return (errno_t)C89STRINGUTILS_EINVAL;
     }
@@ -404,6 +417,7 @@ C89STRINGUTILS_EXPORT errno_t c89stringutils_strerror_s(char *s,
         errno_t rc_cpy;
         rc_cpy = strncpy_s(s, maxsize, errstr, maxsize - 1);
         if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
+          s[0] = '\0';
           LOG_DEBUG("strncpy_s failed with rc=%d", (int)rc_cpy);
           return rc_cpy;
         }

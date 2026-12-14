@@ -128,16 +128,22 @@ TEST test_set_constraint_handler(void) {
   }
 
 cleanup:
+  g_aborted = 0;
+  g_constraint_hit = 0;
   (void)c89stringutils_set_constraint_handler_s(orig);
   return res;
 }
 
 TEST test_ignore_handler(void) {
+  enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   c89stringutils_constraint_handler_t old =
       c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
+  ASSERT_CLEANUP(old != NULL);
   c89stringutils_invoke_constraint_handler_s("test ignore", NULL, 1);
-  c89stringutils_set_constraint_handler_s(old);
-  PASS();
+
+cleanup:
+  (void)c89stringutils_set_constraint_handler_s(old);
+  return res;
 }
 
 TEST test_sscanf_s(void) {
@@ -263,6 +269,7 @@ cleanup:
     fclose(f);
   }
   (void)remove("tfopen.txt");
+  (void)remove("test.txt");
   (void)c89stringutils_set_constraint_handler_s(old);
   return res;
 }
@@ -331,11 +338,12 @@ cleanup:
   if (f2 != NULL) {
     fclose(f2);
   }
-  if (f != NULL) {
+  if (f != NULL && f != f2) {
     fclose(f);
   }
   (void)remove("tfreop1.txt");
   (void)remove("tfreop2.txt");
+  (void)remove("t.txt");
   (void)c89stringutils_set_constraint_handler_s(old);
   return res;
 }
@@ -355,8 +363,11 @@ TEST test_tmpfile_s(void) {
   }
   ASSERT_EQ_CLEANUP(0, rc);
   ASSERT_CLEANUP(f != NULL);
-  fclose(f);
-  f = NULL;
+  {
+    int close_rc = fclose(f);
+    f = NULL;
+    ASSERT_EQ_CLEANUP(0, close_rc);
+  }
 
   rc = c89stringutils_tmpfile_s(NULL);
   ASSERT_CLEANUP(rc != 0);
@@ -486,8 +497,10 @@ TEST test_swprintf_s(void) {
   rc = c89stringutils_swprintf_s(dest, 0, L"test %d", 123);
   ASSERT_CLEANUP(rc < 0);
 
+  dest[0] = L'X';
   rc = c89stringutils_swprintf_s(dest, 20, NULL, 123);
   ASSERT_CLEANUP(rc < 0);
+  ASSERT_EQ_CLEANUP(L'\0', dest[0]);
 
   rc = c89stringutils_swprintf_s(dest, 2, L"test %d", 123);
   ASSERT_CLEANUP(rc < 0);
@@ -504,6 +517,8 @@ cleanup:
 extern int g_mock_ungetc_countdown;
 extern int g_mock_strncpy_s_countdown;
 extern int g_mock_strcat_s_countdown;
+extern int g_mock_log_debug_fail;
+extern int g_mock_fprintf_countdown;
 
 static void mock_reset_safecrt_cb(void *data) {
   if (data != NULL) {
@@ -512,9 +527,11 @@ static void mock_reset_safecrt_cb(void *data) {
   g_mock_fopen_fail = 0;
   g_aborted = 0;
   g_constraint_hit = 0;
+  g_mock_log_debug_fail = 0;
   g_mock_ungetc_countdown = -1;
   g_mock_strncpy_s_countdown = -1;
   g_mock_strcat_s_countdown = -1;
+  g_mock_fprintf_countdown = -1;
 }
 
 #if defined(C89STRINGUTILS_FORCE_FALLBACKS)
@@ -602,6 +619,7 @@ TEST test_mock_fscanf_s_failures(void) {
   enum greatest_test_res res = GREATEST_TEST_RES_PASS;
   int (*fscanf_s_fn)(FILE *, const char *, ...) = c89stringutils_fscanf_s;
   int rc;
+  int close_rc;
   errno_t open_rc;
   int val = 0;
   char sbuf[16];
@@ -614,7 +632,7 @@ TEST test_mock_fscanf_s_failures(void) {
   open_rc = c89stringutils_fopen_s(&f, "tfscmock.txt", "w+");
   ASSERT_EQ_CLEANUP(0, open_rc);
   ASSERT_CLEANUP(f != NULL);
-  fprintf(f, " 123");
+  ASSERT_CLEANUP(fprintf(f, " 123") >= 0);
   rewind(f);
 
   g_mock_ungetc_countdown = 0;
@@ -634,33 +652,35 @@ TEST test_mock_fscanf_s_failures(void) {
   g_mock_ungetc_countdown = -1;
 
   /* Test whitespace reaching EOF, literal reaching EOF, %% reaching EOF */
-  fclose(f);
+  close_rc = fclose(f);
   f = NULL;
+  ASSERT_EQ_CLEANUP(0, close_rc);
   open_rc = c89stringutils_fopen_s(&f, "tfscmock.txt", "w+");
   ASSERT_EQ_CLEANUP(0, open_rc);
   ASSERT_CLEANUP(f != NULL);
-  fprintf(f, "   ");
+  ASSERT_CLEANUP(fprintf(f, "   ") >= 0);
   rewind(f);
   rc = c89stringutils_fscanf_s(f, " %d", &val);
   ASSERT_EQ_CLEANUP(0, rc);
 
   rewind(f);
-  fseek(f, 0, SEEK_END);
+  ASSERT_EQ_CLEANUP(0, fseek(f, 0, SEEK_END));
   rc = c89stringutils_fscanf_s(f, "x");
   ASSERT_EQ_CLEANUP(0, rc);
 
   rewind(f);
-  fseek(f, 0, SEEK_END);
+  ASSERT_EQ_CLEANUP(0, fseek(f, 0, SEEK_END));
   rc = c89stringutils_fscanf_s(f, "%%");
   ASSERT_EQ_CLEANUP(0, rc);
 
   /* Test literal match, %% match, %% mismatch non-EOF */
-  fclose(f);
+  close_rc = fclose(f);
   f = NULL;
+  ASSERT_EQ_CLEANUP(0, close_rc);
   open_rc = c89stringutils_fopen_s(&f, "tfscmock.txt", "w+");
   ASSERT_EQ_CLEANUP(0, open_rc);
   ASSERT_CLEANUP(f != NULL);
-  fprintf(f, "x%% 10 20 xyz");
+  ASSERT_CLEANUP(fprintf(f, "x%% 10 20 xyz") >= 0);
   rewind(f);
   rc = c89stringutils_fscanf_s(f, "x%% %*d %d", &val);
   ASSERT_EQ_CLEANUP(1, rc);
@@ -675,7 +695,7 @@ TEST test_mock_fscanf_s_failures(void) {
   ASSERT_EQ_CLEANUP(0, rc);
 
   /* Test suppress failure at EOF, regular failure, sized %s, long format */
-  fseek(f, 0, SEEK_END);
+  ASSERT_EQ_CLEANUP(0, fseek(f, 0, SEEK_END));
   rc = c89stringutils_fscanf_s(f, "%*d");
   ASSERT_EQ_CLEANUP(0, rc);
 
@@ -692,8 +712,9 @@ TEST test_mock_fscanf_s_failures(void) {
   rc = fscanf_s_fn(f, long_fmt, &val);
   ASSERT_EQ_CLEANUP(-1, rc);
 
-  fclose(f);
+  close_rc = fclose(f);
   f = NULL;
+  ASSERT_EQ_CLEANUP(0, close_rc);
   ASSERT_EQ_CLEANUP(0, remove("tfscmock.txt"));
 
 cleanup:

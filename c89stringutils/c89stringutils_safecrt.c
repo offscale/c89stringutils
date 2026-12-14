@@ -587,8 +587,14 @@ C89STRINGUTILS_EXPORT int c89stringutils_vswprintf_s(wchar_t *buffer,
 #if defined(C89STRINGUTILS_HAVE_VSWPRINTF) || defined(_MSC_VER)
   int ret;
 #endif
-  if (!buffer || sizeOfBuffer == 0 || !format) {
+  if (!buffer || sizeOfBuffer == 0) {
     c89stringutils_invoke_constraint_handler_s("vswprintf_s: invalid arguments",
+                                               NULL, EINVAL);
+    return -1;
+  }
+  if (!format) {
+    buffer[0] = L'\0';
+    c89stringutils_invoke_constraint_handler_s("vswprintf_s: format is null",
                                                NULL, EINVAL);
     return -1;
   }
@@ -633,6 +639,7 @@ C89STRINGUTILS_EXPORT int c89stringutils_vswprintf_s(wchar_t *buffer,
   if (argptr != NULL) {
     /* parameter used without (void) casting */
   }
+  buffer[0] = L'\0';
   /* Fallback for missing vswprintf */
   c89stringutils_invoke_constraint_handler_s("vswprintf not supported natively",
                                              NULL,
