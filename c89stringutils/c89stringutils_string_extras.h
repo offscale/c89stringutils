@@ -110,6 +110,7 @@
 #define C89STRINGUTILS_HAVE__STRNICMP 1
 #define C89STRINGUTILS_HAVE__STRICMP 1
 #if _MSC_VER >= 1400 /* MSVC 2005+ */
+#define C89STRINGUTILS_HAVE_ERRNO_T 1
 #define C89STRINGUTILS_HAVE_SPRINTF_S 1
 #define C89STRINGUTILS_HAVE_VSNPRINTF_S 1
 #define C89STRINGUTILS_HAVE__VSNPRINTF_S 1
@@ -517,6 +518,32 @@ typedef unsigned long c89stringutils_uint64_t;
 #define PTRDIFF_T_FORMAT "%ld"
 #endif
 
+#ifndef C89STRINGUTILS_NO_DISCARD
+#if (defined(__cplusplus) && __cplusplus >= 201703L) ||                        \
+    (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L) ||                          \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+/** @brief Compiler attribute requiring callers to inspect return values */
+#define C89STRINGUTILS_NO_DISCARD [[nodiscard]]
+#elif defined(__clang__) || defined(__GNUC__)
+/** @brief Compiler attribute requiring callers to inspect return values */
+#define C89STRINGUTILS_NO_DISCARD __attribute__((warn_unused_result))
+#elif defined(_MSC_VER)
+#if defined(_Check_return_)
+/** @brief Compiler attribute requiring callers to inspect return values */
+#define C89STRINGUTILS_NO_DISCARD _Check_return_
+#elif defined(__checkReturn)
+/** @brief Compiler attribute requiring callers to inspect return values */
+#define C89STRINGUTILS_NO_DISCARD __checkReturn
+#else
+/** @brief Fallback no-op attribute on pre-SAL MSVC toolchains */
+#define C89STRINGUTILS_NO_DISCARD
+#endif
+#else
+/** @brief Fallback no-op attribute when nodiscard is unsupported */
+#define C89STRINGUTILS_NO_DISCARD
+#endif
+#endif /* !C89STRINGUTILS_NO_DISCARD */
+
 /**
  * @brief Error codes returned by c89stringutils operations.
  */
@@ -541,12 +568,80 @@ typedef enum c89stringutils_error {
   C89STRINGUTILS_ENOTSUP = 129
 } c89stringutils_error_t;
 
-#ifndef C89STRINGUTILS_HAVE_ERRNO_T
+/**
+ * @brief Custom heap allocation callback signature.
+ * @param size Number of bytes to allocate.
+ * @param udata User-supplied allocator context pointer.
+ * @param out_ptr Output pointer receiving the allocated block.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_ENOMEM /
+ * C89STRINGUTILS_EINVAL on failure.
+ */
+typedef c89stringutils_error_t (*c89stringutils_alloc_cb)(size_t size,
+                                                          void *udata,
+                                                          void **out_ptr);
+
+/**
+ * @brief Custom zero-initialized array allocation callback signature.
+ * @param count Number of elements to allocate.
+ * @param size Size in bytes of each element.
+ * @param udata User-supplied allocator context pointer.
+ * @param out_ptr Output pointer receiving the zeroed block.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_ENOMEM /
+ * C89STRINGUTILS_ERANGE / C89STRINGUTILS_EINVAL on failure.
+ */
+typedef c89stringutils_error_t (*c89stringutils_calloc_cb)(size_t count,
+                                                           size_t size,
+                                                           void *udata,
+                                                           void **out_ptr);
+
+/**
+ * @brief Custom heap reallocation callback signature.
+ * @param ptr Existing block pointer (or NULL).
+ * @param new_size New requested byte capacity.
+ * @param udata User-supplied allocator context pointer.
+ * @param out_ptr Output pointer receiving the resized block.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_ENOMEM /
+ * C89STRINGUTILS_EINVAL on failure.
+ */
+typedef c89stringutils_error_t (*c89stringutils_realloc_cb)(void *ptr,
+                                                            size_t new_size,
+                                                            void *udata,
+                                                            void **out_ptr);
+
+/**
+ * @brief Custom heap deallocation callback signature.
+ * @param ptr Block pointer to free (or NULL).
+ * @param udata User-supplied allocator context pointer.
+ * @return C89STRINGUTILS_SUCCESS on success, or error code on invalid free.
+ */
+typedef c89stringutils_error_t (*c89stringutils_free_cb)(void *ptr,
+                                                         void *udata);
+
+/**
+ * @brief Pluggable memory allocator vtable for c89stringutils dynamic string
+ * operations and deterministic OOM fault-injection testing.
+ */
+typedef struct c89stringutils_allocator {
+  /** @brief Allocation callback (required when registering vtable). */
+  c89stringutils_alloc_cb alloc_fn;
+  /** @brief Zeroed array allocation callback (required). */
+  c89stringutils_calloc_cb calloc_fn;
+  /** @brief Reallocation callback (required). */
+  c89stringutils_realloc_cb realloc_fn;
+  /** @brief Deallocation callback (required). */
+  c89stringutils_free_cb free_fn;
+  /** @brief Opaque user context pointer passed to every callback. */
+  void *udata;
+} c89stringutils_allocator_t;
+
+#if !defined(C89STRINGUTILS_HAVE_ERRNO_T) && !defined(errno_t) &&              \
+    !defined(_ERRNO_T_DEFINED) && !defined(__DEFINED_errno_t)
 /** @brief POSIX errno_t alias for systems missing it */
 typedef int errno_t;
 #endif
 
-#ifndef C89STRINGUTILS_HAVE_RSIZE_T
+#if !defined(C89STRINGUTILS_HAVE_RSIZE_T) && !defined(rsize_t) &&              \
+    !defined(_RSIZE_T_DEFINED) && !defined(__DEFINED_rsize_t)
 /** @brief POSIX rsize_t alias for systems missing it */
 typedef size_t rsize_t;
 #endif
@@ -881,9 +976,84 @@ extern C89STRINGUTILS_EXPORT int jasprintf(char **unto, const char *fmt, ...)
     C89STRINGUTILS_FORMAT_PRINTF(2, 3);
 
 /**
+ * @brief Install a custom memory allocator vtable, or restore the default C
+ * runtime allocator when NULL is passed.
+ * @param allocator Custom allocator vtable (all four callbacks must be
+ * non-NULL), or NULL to reset to the default CRT allocator.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_EINVAL if any
+ * required callback in allocator is NULL.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_set_allocator(const c89stringutils_allocator_t *allocator);
+
+/**
+ * @brief Query the currently installed memory allocator vtable.
+ * @param out_allocator Destination struct receiving the active allocator.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_EINVAL if
+ * out_allocator is NULL.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_get_allocator(c89stringutils_allocator_t *out_allocator);
+
+/**
+ * @brief Allocate heap memory using the active c89stringutils allocator.
+ * @param size Number of bytes to allocate.
+ * @param out_ptr Output pointer receiving the allocated memory block.
+ * @return C89STRINGUTILS_SUCCESS on success, C89STRINGUTILS_EINVAL if out_ptr
+ * is NULL, or C89STRINGUTILS_ENOMEM on allocation failure.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_alloc(size_t size, void **out_ptr);
+
+/**
+ * @brief Allocate zero-initialized array memory using the active c89stringutils
+ * allocator with overflow protection.
+ * @param count Number of elements to allocate.
+ * @param size Size in bytes of each element.
+ * @param out_ptr Output pointer receiving the zeroed memory block.
+ * @return C89STRINGUTILS_SUCCESS on success, C89STRINGUTILS_EINVAL if out_ptr
+ * is NULL, C89STRINGUTILS_ERANGE on multiplication overflow, or
+ * C89STRINGUTILS_ENOMEM on allocation failure.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_calloc(size_t count, size_t size, void **out_ptr);
+
+/**
+ * @brief Resize heap memory using the active c89stringutils allocator.
+ * @param ptr Existing allocated block pointer (or NULL).
+ * @param new_size New requested byte capacity.
+ * @param out_ptr Output pointer receiving the resized memory block.
+ * @return C89STRINGUTILS_SUCCESS on success, C89STRINGUTILS_EINVAL if out_ptr
+ * is NULL, or C89STRINGUTILS_ENOMEM on allocation failure (preserving ptr).
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_realloc(void *ptr, size_t new_size, void **out_ptr);
+
+/**
+ * @brief Deallocate heap memory using the active c89stringutils allocator and
+ * return its status enum.
+ * @param ptr Pointer to the allocated buffer to free, or NULL.
+ * @return C89STRINGUTILS_SUCCESS on success, or error code reported by the
+ * active allocator's free callback.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_dealloc(void *ptr);
+
+/**
+ * @brief Convert a c89stringutils_error_t enumerator to its symbolic string
+ * name.
+ * @param err Error enum value to describe.
+ * @param out_str Output pointer receiving a static NUL-terminated name string.
+ * @return C89STRINGUTILS_SUCCESS on success, or C89STRINGUTILS_EINVAL if
+ * out_str is NULL.
+ */
+C89STRINGUTILS_NO_DISCARD extern C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_error_string(c89stringutils_error_t err, const char **out_str);
+
+/**
  * @brief Free heap memory allocated by c89stringutils dynamic string functions
  * (such as c89stringutils_asprintf, c89stringutils_vasprintf, and
- * c89stringutils_jasprintf) using the library's own C runtime heap.
+ * c89stringutils_jasprintf) using the active allocator or C runtime heap.
  * @param ptr Pointer to the allocated buffer to free, or NULL.
  */
 extern C89STRINGUTILS_EXPORT void c89stringutils_free(void *ptr);

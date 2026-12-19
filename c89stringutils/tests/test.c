@@ -18,12 +18,17 @@
 #endif
 #include "test_string_extras.h"
 #include "test_safecrt.h"
+#include "test_greatest_oom.h"
 /* clang-format on */
 
 /** @brief Mock state for malloc failure */
 int g_mock_malloc_fail = 0;
+/** @brief Mock state for calloc failure */
+int g_mock_calloc_fail = 0;
 /** @brief Mock state for realloc failure */
 int g_mock_realloc_fail = 0;
+/** @brief Route CRT mocks through greatest.h TRACK_ALLOC..TRACK_FREE */
+int g_mock_use_greatest_oom = 0;
 /** @brief Mock state for vsnprintf failure */
 int g_mock_vsnprintf_fail = 0;
 /** @brief Mock state for vsnprintf return */
@@ -41,8 +46,10 @@ int g_mock_ungetc_countdown = -1;
 int g_mock_fprintf_countdown = -1;
 
 void *mock_malloc(size_t size);
+void *mock_calloc(size_t nmemb, size_t size);
 void *mock_realloc(void *ptr, size_t size);
 void *mock_reallocarray(void *ptr, size_t nmemb, size_t size);
+void mock_free(void *ptr);
 #if defined(C89STRINGUTILS_HAVE_STRERROR_S)
 int mock_strerror_s(char *buffer, size_t sizeInBytes, int errnum);
 #endif
@@ -79,9 +86,31 @@ int mock_ungetc(int c, FILE *stream);
  * @return the allocated memory
  */
 void *mock_malloc(size_t size) {
+  if (g_mock_use_greatest_oom) {
+    void *p = NULL;
+    greatest_err_t grc = TRACK_ALLOC(size, &p);
+    return grc == GREATEST_ERR_SUCCESS ? p : NULL;
+  }
   if (g_mock_malloc_fail)
     return NULL;
   return malloc(size);
+}
+
+/**
+ * @brief Mock for calloc
+ * @param nmemb element count
+ * @param size element size
+ * @return zeroed memory
+ */
+void *mock_calloc(size_t nmemb, size_t size) {
+  if (g_mock_use_greatest_oom) {
+    void *p = NULL;
+    greatest_err_t grc = TRACK_CALLOC(nmemb, size, &p);
+    return grc == GREATEST_ERR_SUCCESS ? p : NULL;
+  }
+  if (g_mock_calloc_fail)
+    return NULL;
+  return calloc(nmemb, size);
 }
 
 /**
@@ -91,12 +120,26 @@ void *mock_malloc(size_t size) {
  * @return the reallocated memory
  */
 void *mock_realloc(void *ptr, size_t size) {
+  if (g_mock_use_greatest_oom) {
+    void *p = NULL;
+    greatest_err_t grc = TRACK_REALLOC(ptr, size, &p);
+    return grc == GREATEST_ERR_SUCCESS ? p : NULL;
+  }
   if (g_mock_realloc_fail)
     return NULL;
   return realloc(ptr, size);
 }
 
 void *mock_reallocarray(void *ptr, size_t nmemb, size_t size) {
+  if (g_mock_use_greatest_oom) {
+    void *p = NULL;
+    greatest_err_t grc = GREATEST_ERR_SUCCESS;
+    if (nmemb != 0U && size > ((~(size_t)0U) / nmemb)) {
+      return NULL;
+    }
+    grc = TRACK_REALLOC(ptr, nmemb * size, &p);
+    return grc == GREATEST_ERR_SUCCESS ? p : NULL;
+  }
   if (g_mock_realloc_fail)
     return NULL;
 #if defined(C89STRINGUTILS_HAVE_REALLOCARRAY) &&                               \
@@ -105,6 +148,21 @@ void *mock_reallocarray(void *ptr, size_t nmemb, size_t size) {
 #else
   return realloc(ptr, nmemb * size);
 #endif
+}
+
+/**
+ * @brief Mock for free
+ * @param ptr pointer to release
+ */
+void mock_free(void *ptr) {
+  if (g_mock_use_greatest_oom) {
+    greatest_err_t grc = TRACK_FREE(ptr);
+    if (grc != GREATEST_ERR_SUCCESS) {
+      return;
+    }
+    return;
+  }
+  free(ptr);
 }
 
 /** @brief Mock state for vsnprintf call count trigger */
@@ -599,8 +657,9 @@ int mock_CrtSetReportMode(int reportType, int reportMode) {
     return rc;
   }
 #else
-  (void)reportType;
-  (void)reportMode;
+  if ((reportType | reportMode) != 0) {
+    return 0;
+  }
   return 0;
 #endif
 }
@@ -620,19 +679,23 @@ static int run_greatest_suites(int argc, char **argv) {
   GREATEST_MAIN_BEGIN();
   RUN_SUITE(strnstr_suite);
   RUN_SUITE(safecrt_suite);
+  RUN_SUITE(greatest_oom_suite);
   GREATEST_MAIN_END();
 }
 
 int real_main(int argc, char **argv) {
   int exit_code = 1;
   c89stringutils_constraint_handler_t old_constraint_handler = NULL;
+  c89stringutils_constraint_handler_t restored_handler = NULL;
   int constraint_handler_set = 0;
 #if defined(_MSC_VER)
   _invalid_parameter_handler old_param_handler =
       _set_invalid_parameter_handler(myInvalidParameterHandler);
+  _invalid_parameter_handler restored_param_handler = NULL;
   int old_assert_mode = -1;
   int old_error_mode = -1;
   int old_warn_mode = -1;
+  int restored_mode = 0;
   old_assert_mode = _CrtSetReportMode(_CRT_ASSERT, 0);
   if (old_assert_mode == -1) {
     goto cleanup;
@@ -655,19 +718,26 @@ int real_main(int argc, char **argv) {
 
 cleanup:
   if (constraint_handler_set) {
-    (void)c89stringutils_set_constraint_handler_s(old_constraint_handler);
+    restored_handler =
+        c89stringutils_set_constraint_handler_s(old_constraint_handler);
+    if (restored_handler == NULL) {
+      exit_code = 1;
+    }
   }
 #if defined(_MSC_VER)
   if (old_warn_mode != -1) {
-    (void)_CrtSetReportMode(_CRT_WARN, old_warn_mode);
+    restored_mode = _CrtSetReportMode(_CRT_WARN, old_warn_mode);
   }
   if (old_error_mode != -1) {
-    (void)_CrtSetReportMode(_CRT_ERROR, old_error_mode);
+    restored_mode = _CrtSetReportMode(_CRT_ERROR, old_error_mode);
   }
   if (old_assert_mode != -1) {
-    (void)_CrtSetReportMode(_CRT_ASSERT, old_assert_mode);
+    restored_mode = _CrtSetReportMode(_CRT_ASSERT, old_assert_mode);
   }
-  (void)_set_invalid_parameter_handler(old_param_handler);
+  restored_param_handler = _set_invalid_parameter_handler(old_param_handler);
+  if (restored_mode == -2 && restored_param_handler == NULL) {
+    exit_code = 1;
+  }
 #endif
   return exit_code;
 }

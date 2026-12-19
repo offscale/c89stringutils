@@ -150,7 +150,7 @@ target_link_libraries(your_target PRIVATE c89stringutils::c89stringutils)
 ### Portable Format Specifiers, Error Codes & Logging (`c89stringutils_string_extras.h` & `c89stringutils_log.h`)
 
 - **Fixed/Pointer Width Types & Format Macros:** `c89stringutils_int64_t`, `c89stringutils_uint64_t`, `C89STRINGUTILS_INT64_C`, `C89STRINGUTILS_UINT64_C`, `C89STRINGUTILS_PRId64` / `PRIu64` / `PRIx64`, `C89STRINGUTILS_PRId32` / `PRIu32` / `PRIx32`, `NUM_FORMAT`, `UNUM_FORMAT`, `SIZE_T_FORMAT`, `SIZE_T_HEX_FORMAT`, `PTRDIFF_T_FORMAT`, `C89STRINGUTILS_PRI_PTR`, `C89STRINGUTILS_PRI_LDBL`.
-- **Error Enum & Types:** `c89stringutils_error_t` (`C89STRINGUTILS_SUCCESS`, `C89STRINGUTILS_EINVAL`, `C89STRINGUTILS_ERANGE`, `C89STRINGUTILS_STRUNCATE`, `C89STRINGUTILS_ENOMEM`, etc.), plus `errno_t` and `rsize_t` typedef fallbacks.
+- **Error Enum, Allocator Vtable & Types:** `c89stringutils_error_t` (`C89STRINGUTILS_SUCCESS`, `C89STRINGUTILS_EINVAL`, `C89STRINGUTILS_ERANGE`, `C89STRINGUTILS_STRUNCATE`, `C89STRINGUTILS_ENOMEM`, etc.), `c89stringutils_error_string`, pluggable allocator vtable (`c89stringutils_allocator_t`, `c89stringutils_set_allocator`, `c89stringutils_get_allocator`, `c89stringutils_alloc`, `c89stringutils_calloc`, `c89stringutils_realloc`, `c89stringutils_dealloc`, `c89stringutils_free`), plus `errno_t` and `rsize_t` typedef fallbacks.
 - **Debug Logging:** `c89stringutils_log_debug` (`LOG_DEBUG` macro in `c89stringutils_log.h`).
 
 ### Dependencies
@@ -170,9 +170,11 @@ ctest --test-dir build -C Debug --output-on-failure
 * `C89STRINGUTILS_BUILD_TESTING` / `BUILD_TESTING`: `ON` or `OFF` (defaults to `ON` when built as the top-level project).
 * `C89STRINGUTILS_INSTALL`: `ON` or `OFF` (generates install and package config targets; defaults to `ON` when built as the top-level project).
 * `C89STRINGUTILS_BUILD_AMALGAMATION`: `ON` or `OFF` (generates `c89stringutils_amalgamation.h` in the build directory).
-* `C89STRINGUTILS_CRT_LINKAGE`: `Static` (`/MT`, `/MTd`) or `Shared` (`/MD`, `/MDd`) on MSVC; also respects `VCPKG_CRT_LINKAGE` and `*-static` triplets.
-* `C89STRINGUTILS_LTO`: `ON` or `OFF` (checks IPO support and configures `INTERPROCEDURAL_OPTIMIZATION` on the library target).
-* `C89STRINGUTILS_MSVC_RTC`: `RTC1`, `RTCs`, `RTCu`, `RTCsu`, `RTCus`, or `OFF` (configures `/RTC*` flags on Debug MSVC builds).
+* `C89STRINGUTILS_CRT_LINKAGE`: `Static` (`/MT`, `/MTd`) or `Shared` (`/MD`, `/MDd`) on MSVC; also respects `CDD_CRT_LINKAGE`, `VCPKG_CRT_LINKAGE`, and `*-static` triplets.
+* `C89STRINGUTILS_CHARSET`: `UNICODE` (`UNICODE`, `_UNICODE`) or `ANSI` / `MBCS` (`_MBCS` on Windows/MSVC); also respects `CDD_CHARSET`.
+* `C89STRINGUTILS_THREADING`: `Multi-threaded` / `ON` or `Single-threaded` / `OFF`; also respects `CDD_THREADING`.
+* `C89STRINGUTILS_LTO`: `ON` or `OFF` (checks IPO support and configures `INTERPROCEDURAL_OPTIMIZATION`, automatically disabled when MSVC `/RTC*` is active).
+* `C89STRINGUTILS_MSVC_RTC`: `RTC1`, `RTCs`, `RTCu`, `RTCsu`, `RTCus`, or `OFF` (configures `/RTC*` runtime checks on Debug MSVC builds); also respects `CDD_MSVC_RTC`.
 * `C89STRINGUTILS_FORCE_FALLBACKS`: `ON` or `OFF` (forces pure C89 fallback implementations over native symbols for testing and coverage).
 
 ### Script to automatically build

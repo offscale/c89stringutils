@@ -90,13 +90,50 @@ def get_test_coverage():
 
         # Ensure CTestCustom.cmake exists in build_dir
         ctest_custom = os.path.join(build_dir, "CTestCustom.cmake")
-        if not os.path.exists(ctest_custom):
-            with open(ctest_custom, "w") as f:
-                f.write(
-                    'set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*CMakeFiles.*" ".*greatest.*" ".*stb_sprintf\\\\.h")\n'
-                )
+        with open(ctest_custom, "w") as f:
+            f.write(
+                'set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*CMakeFiles.*" ".*greatest.*" ".*stb_sprintf\\\\.h" ".*_amalgamation\\\\.h")\n'
+            )
 
-        # Try ctest -T Coverage
+        # Prefer gcovr with gcovr.cfg when available (matches GCC-16 gcov-16 too)
+        gcov_bins = ["gcov-16", "gcov-15", "gcov-14", "gcov"]
+        for gcov_bin in gcov_bins:
+            try:
+                cmd = ["gcovr", "-r", ".", "--print-summary"]
+                if os.path.exists("gcovr.cfg"):
+                    cmd.extend(["--config", "gcovr.cfg"])
+                else:
+                    cmd.extend(
+                        [
+                            "-e",
+                            ".*tests.*",
+                            "-e",
+                            ".*CMakeFiles.*",
+                            "-e",
+                            ".*greatest.*",
+                            "-e",
+                            ".*stb_sprintf\\.h",
+                            "-e",
+                            ".*_amalgamation\\.h",
+                        ]
+                    )
+                cmd.extend(
+                    [
+                        "--gcov-executable",
+                        gcov_bin,
+                        "--gcov-ignore-parse-errors=all",
+                        build_dir,
+                    ]
+                )
+                res = subprocess.run(cmd, capture_output=True, text=True)
+                if res.returncode == 0:
+                    match = re.search(r"lines:\s+([0-9.]+)%", res.stdout)
+                    if match:
+                        return f"{float(match.group(1)):.2f}%"
+            except Exception:
+                continue
+
+        # Fallback to ctest -T Coverage
         try:
             output = subprocess.check_output(
                 ["ctest", "--test-dir", build_dir, "-C", "Debug", "-T", "Coverage"],
@@ -111,52 +148,32 @@ def get_test_coverage():
         except Exception as e:
             print(f"ctest Coverage failed: {e}", file=sys.stderr)
 
-        # Fallback to gcovr if ctest did not return Percentage Coverage
-        try:
-            res = subprocess.run(
-                [
-                    "gcovr",
-                    "-r",
-                    ".",
-                    "--print-summary",
-                    "-e",
-                    ".*tests.*",
-                    "-e",
-                    ".*CMakeFiles.*",
-                    "-e",
-                    ".*greatest.*",
-                    "-e",
-                    ".*stb_sprintf\\.h",
-                    build_dir,
-                ],
-                capture_output=True,
-                text=True,
-            )
-            if res.returncode == 0:
-                match = re.search(r"lines:\s+([0-9.]+)%", res.stdout)
-                if match:
-                    return f"{float(match.group(1)):.2f}%"
-        except Exception as e:
-            print(f"gcovr failed: {e}", file=sys.stderr)
-
     return "0.00%"
 
 
 def get_doc_coverage():
-    with open("c89stringutils/c89stringutils_string_extras.h", "r") as f:
-        content = f.read()
-    parts = content.split("extern C89STRINGUTILS_EXPORT")
-    total = len(parts) - 1
+    headers = [
+        "c89stringutils/c89stringutils_string_extras.h",
+        "c89stringutils/c89stringutils_safecrt.h",
+        "c89stringutils/c89stringutils_log.h",
+    ]
+    total = 0
+    documented = 0
+    for h in headers:
+        with open(h, "r") as f:
+            content = f.read()
+        parts = re.split(r"(?:extern\s+)?C89STRINGUTILS_EXPORT\b", content)
+        file_total = len(parts) - 1
+        total += file_total
+        for i in range(file_total):
+            text_before = parts[i]
+            last_comment_end = text_before.rfind("*/")
+            if last_comment_end != -1:
+                last_comment_start = text_before.rfind("/**", 0, last_comment_end)
+                if last_comment_start != -1:
+                    documented += 1
     if total == 0:
         return "100.00%"
-    documented = 0
-    for i in range(total):
-        text_before = parts[i]
-        last_comment_end = text_before.rfind("*/")
-        if last_comment_end != -1:
-            last_comment_start = text_before.rfind("/**", 0, last_comment_end)
-            if last_comment_start != -1:
-                documented += 1
     return f"{(documented / total) * 100:.2f}%"
 
 

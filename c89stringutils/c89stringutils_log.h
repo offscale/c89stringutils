@@ -6,8 +6,7 @@
 #define C89STRINGUTILS_LOG_H
 
 /* clang-format off */
-#include "c89stringutils_export.h"
-#include "c89stringutilsConfig.h"
+#include "c89stringutils_string_extras.h"
 #include <stdio.h>
 /* clang-format on */
 

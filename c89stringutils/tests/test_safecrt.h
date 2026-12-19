@@ -20,7 +20,8 @@ extern "C" {
 #define C89SU_TEST_CLEANUP_MACROS 1
 
 #if defined(_MSC_VER)
-/** @brief Constant loop condition avoiding MSVC C4127 under /W4 /WX */
+/** @brief Constant loop condition avoiding MSVC C4127 and C4702 under /W4 /WX
+ */
 #define C89SU_TEST_WHILE_0 (0, 0)
 #else
 /** @brief Constant loop condition for standard C89 do-while macro wrappers */
@@ -86,6 +87,30 @@ static int g_constraint_hit = 0;
 jmp_buf g_abort_env;
 int g_aborted = 0;
 
+/**
+ * @brief Restore a saved constraint handler without discarding return values.
+ * @param handler Handler to restore.
+ */
+static void
+c89su_restore_handler_safecrt(c89stringutils_constraint_handler_t handler) {
+  c89stringutils_constraint_handler_t prev =
+      c89stringutils_set_constraint_handler_s(handler);
+  if (prev == NULL) {
+    g_constraint_hit = 0;
+  }
+}
+
+/**
+ * @brief Best-effort unlink of temporary test file clearing any stale errno.
+ * @param path File path to remove.
+ */
+static void c89su_unlink_temp_safecrt(const char *path) {
+  int rm_rc = remove(path);
+  if (rm_rc != 0) {
+    errno = 0;
+  }
+}
+
 extern void mock_abort(void);
 void mock_abort(void) {
   g_aborted = 1;
@@ -108,9 +133,9 @@ TEST test_set_constraint_handler(void) {
   g_constraint_hit = 0;
   c89stringutils_invoke_constraint_handler_s("test", NULL, 1);
   ASSERT_EQ_CLEANUP(1, g_constraint_hit);
-  (void)c89stringutils_set_constraint_handler_s(orig);
+  c89su_restore_handler_safecrt(orig);
 
-  (void)c89stringutils_set_constraint_handler_s(NULL);
+  c89su_restore_handler_safecrt(NULL);
   g_aborted = 0;
   if (setjmp(g_abort_env) == 0) {
     c89stringutils_invoke_constraint_handler_s("abort handler", NULL, 1);
@@ -130,7 +155,7 @@ TEST test_set_constraint_handler(void) {
 cleanup:
   g_aborted = 0;
   g_constraint_hit = 0;
-  (void)c89stringutils_set_constraint_handler_s(orig);
+  c89su_restore_handler_safecrt(orig);
   return res;
 }
 
@@ -140,9 +165,10 @@ TEST test_ignore_handler(void) {
       c89stringutils_set_constraint_handler_s(c89stringutils_ignore_handler_s);
   ASSERT_CLEANUP(old != NULL);
   c89stringutils_invoke_constraint_handler_s("test ignore", NULL, 1);
+  c89stringutils_ignore_handler_s(NULL, NULL, 0);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -169,7 +195,7 @@ TEST test_sscanf_s(void) {
   ASSERT_EQ_CLEANUP(-1, rc);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -214,8 +240,8 @@ cleanup:
   if (f != NULL) {
     fclose(f);
   }
-  (void)remove("tfscanf.txt");
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_unlink_temp_safecrt("tfscanf.txt");
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -250,7 +276,7 @@ TEST test_fopen_s(void) {
   ASSERT_EQ_CLEANUP(NULL, f);
 
   /* force fopen failure using flat 8.3 filename for MS-DOS 1.25+ */
-  (void)remove("noexist.txt");
+  c89su_unlink_temp_safecrt("noexist.txt");
   rc = c89stringutils_fopen_s(&f, "noexist.txt", "r");
   ASSERT_CLEANUP(rc != 0);
   ASSERT_EQ_CLEANUP(NULL, f);
@@ -268,9 +294,9 @@ cleanup:
   if (f != NULL) {
     fclose(f);
   }
-  (void)remove("tfopen.txt");
-  (void)remove("test.txt");
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_unlink_temp_safecrt("tfopen.txt");
+  c89su_unlink_temp_safecrt("test.txt");
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -341,10 +367,10 @@ cleanup:
   if (f != NULL && f != f2) {
     fclose(f);
   }
-  (void)remove("tfreop1.txt");
-  (void)remove("tfreop2.txt");
-  (void)remove("t.txt");
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_unlink_temp_safecrt("tfreop1.txt");
+  c89su_unlink_temp_safecrt("tfreop2.txt");
+  c89su_unlink_temp_safecrt("t.txt");
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -385,7 +411,7 @@ cleanup:
   if (f != NULL) {
     fclose(f);
   }
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -414,7 +440,7 @@ TEST test_wcscpy_s(void) {
   ASSERT_CLEANUP(rc != 0);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -454,7 +480,7 @@ TEST test_wcsncpy_s(void) {
   ASSERT_CLEANUP(rc != 0);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -509,7 +535,7 @@ TEST test_swprintf_s(void) {
   ASSERT_EQ_CLEANUP(0, rc);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 #endif /* C89STRINGUTILS_HAVE_WCHAR_H */
@@ -520,10 +546,7 @@ extern int g_mock_strcat_s_countdown;
 extern int g_mock_log_debug_fail;
 extern int g_mock_fprintf_countdown;
 
-static void mock_reset_safecrt_cb(void *data) {
-  if (data != NULL) {
-    *(int *)data = 0;
-  }
+static void reset_safecrt_mock_state(void) {
   g_mock_fopen_fail = 0;
   g_aborted = 0;
   g_constraint_hit = 0;
@@ -532,6 +555,16 @@ static void mock_reset_safecrt_cb(void *data) {
   g_mock_strncpy_s_countdown = -1;
   g_mock_strcat_s_countdown = -1;
   g_mock_fprintf_countdown = -1;
+}
+
+SETUP_CB(mock_setup_safecrt_cb) {
+  reset_safecrt_mock_state();
+  CB_TRY(greatest_oom_reset());
+}
+
+TEARDOWN_CB(mock_teardown_safecrt_cb) {
+  reset_safecrt_mock_state();
+  CB_TRY(greatest_oom_reset());
 }
 
 #if defined(C89STRINGUTILS_FORCE_FALLBACKS)
@@ -611,7 +644,7 @@ TEST test_mock_sscanf_s_failures(void) {
 cleanup:
   g_mock_strncpy_s_countdown = -1;
   g_mock_strcat_s_countdown = -1;
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 
@@ -722,15 +755,15 @@ cleanup:
   if (f != NULL) {
     fclose(f);
   }
-  (void)remove("tfscmock.txt");
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_unlink_temp_safecrt("tfscmock.txt");
+  c89su_restore_handler_safecrt(old);
   return res;
 }
 #endif
 
 SUITE(safecrt_suite) {
-  SET_SETUP(mock_reset_safecrt_cb, NULL);
-  SET_TEARDOWN(mock_reset_safecrt_cb, NULL);
+  SET_SETUP(mock_setup_safecrt_cb, NULL);
+  SET_TEARDOWN(mock_teardown_safecrt_cb, NULL);
   RUN_TEST(test_set_constraint_handler);
   RUN_TEST(test_ignore_handler);
   RUN_TEST(test_sscanf_s);

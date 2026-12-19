@@ -64,11 +64,20 @@
  * @param size size
  */
 extern void *mock_malloc(size_t size);
+/** @brief External mock for calloc
+ * @param nmemb element count
+ * @param size element size
+ */
+extern void *mock_calloc(size_t nmemb, size_t size);
 /** @brief External mock for realloc
  * @param ptr pointer
  * @param size size
  */
 extern void *mock_realloc(void *ptr, size_t size);
+/** @brief External mock for free
+ * @param ptr pointer
+ */
+extern void mock_free(void *ptr);
 /** @brief External mock for strerror
  * @param errnum error number
  */
@@ -188,8 +197,12 @@ extern int mock_memcpy_s(void *dest, size_t destsz, const void *src,
 #endif
 /** @brief Mock macro for malloc */
 #define malloc mock_malloc
+/** @brief Mock macro for calloc */
+#define calloc mock_calloc
 /** @brief Mock macro for realloc */
 #define realloc mock_realloc
+/** @brief Mock macro for free */
+#define free mock_free
 /** @brief Mock macro for strerror */
 #define strerror mock_strerror
 /** @brief Mock macro for vsnprintf */
@@ -1028,14 +1041,265 @@ C89STRINGUTILS_EXPORT size_t c89stringutils_strerrorlen_s(errno_t errnum) {
 #define INIT_SZ 128
 #endif
 
+/**
+ * @brief Default CRT allocation callback.
+ * @param size Number of bytes requested.
+ * @param udata Unused closure pointer (must be NULL for default allocator).
+ * @param out_ptr Output pointer receiving allocated block.
+ * @return C89STRINGUTILS_SUCCESS, C89STRINGUTILS_EINVAL, or
+ * C89STRINGUTILS_ENOMEM.
+ */
+C89STRINGUTILS_NO_DISCARD static c89stringutils_error_t
+default_alloc_cb(size_t size, void *udata, void **out_ptr) {
+  size_t actual_sz = 0U;
+  void *p = NULL;
+  if (out_ptr == NULL || udata != NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  actual_sz = (size > 0U) ? size : 1U;
+  p = malloc(actual_sz);
+  if (p == NULL) {
+    return C89STRINGUTILS_ENOMEM;
+  }
+  *out_ptr = p;
+  return C89STRINGUTILS_SUCCESS;
+}
+
+/**
+ * @brief Default CRT zeroed-array allocation callback.
+ * @param count Element count.
+ * @param size Element size in bytes.
+ * @param udata Unused closure pointer (must be NULL for default allocator).
+ * @param out_ptr Output pointer receiving zeroed block.
+ * @return C89STRINGUTILS_SUCCESS, C89STRINGUTILS_EINVAL,
+ * C89STRINGUTILS_ERANGE, or C89STRINGUTILS_ENOMEM.
+ */
+C89STRINGUTILS_NO_DISCARD static c89stringutils_error_t
+default_calloc_cb(size_t count, size_t size, void *udata, void **out_ptr) {
+  size_t total_sz = 0U;
+  size_t actual_sz = 0U;
+  void *p = NULL;
+  if (out_ptr == NULL || udata != NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  if (count != 0U && size > ((~(size_t)0U) / count)) {
+    return C89STRINGUTILS_ERANGE;
+  }
+  total_sz = count * size;
+  actual_sz = (total_sz > 0U) ? total_sz : 1U;
+  p = calloc(1U, actual_sz);
+  if (p == NULL) {
+    return C89STRINGUTILS_ENOMEM;
+  }
+  *out_ptr = p;
+  return C89STRINGUTILS_SUCCESS;
+}
+
+/**
+ * @brief Default CRT reallocation callback.
+ * @param ptr Existing block pointer (or NULL).
+ * @param new_size Requested byte size.
+ * @param udata Unused closure pointer (must be NULL for default allocator).
+ * @param out_ptr Output pointer receiving resized block.
+ * @return C89STRINGUTILS_SUCCESS, C89STRINGUTILS_EINVAL, or
+ * C89STRINGUTILS_ENOMEM.
+ */
+C89STRINGUTILS_NO_DISCARD static c89stringutils_error_t
+default_realloc_cb(void *ptr, size_t new_size, void *udata, void **out_ptr) {
+  size_t actual_sz = 0U;
+  void *p = NULL;
+  if (out_ptr == NULL || udata != NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  actual_sz = (new_size > 0U) ? new_size : 1U;
+#if defined(C89STRINGUTILS_HAVE_REALLOCARRAY)
+  p = reallocarray(ptr, 1U, actual_sz);
+#else
+  p = realloc(ptr, actual_sz);
+#endif
+  if (p == NULL) {
+    return C89STRINGUTILS_ENOMEM;
+  }
+  *out_ptr = p;
+  return C89STRINGUTILS_SUCCESS;
+}
+
+/**
+ * @brief Default CRT deallocation callback.
+ * @param ptr Block pointer to free (or NULL).
+ * @param udata Unused closure pointer (must be NULL for default allocator).
+ * @return C89STRINGUTILS_SUCCESS, or C89STRINGUTILS_EINVAL if udata is
+ * non-NULL.
+ */
+C89STRINGUTILS_NO_DISCARD static c89stringutils_error_t
+default_free_cb(void *ptr, void *udata) {
+  if (udata != NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  free(ptr);
+  return C89STRINGUTILS_SUCCESS;
+}
+
+/** @brief Active memory allocator vtable (defaults to C runtime heap). */
+static c89stringutils_allocator_t g_c89su_allocator = {
+    default_alloc_cb, default_calloc_cb, default_realloc_cb, default_free_cb,
+    NULL};
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_set_allocator(const c89stringutils_allocator_t *allocator) {
+  if (allocator == NULL) {
+    g_c89su_allocator.alloc_fn = default_alloc_cb;
+    g_c89su_allocator.calloc_fn = default_calloc_cb;
+    g_c89su_allocator.realloc_fn = default_realloc_cb;
+    g_c89su_allocator.free_fn = default_free_cb;
+    g_c89su_allocator.udata = NULL;
+    return C89STRINGUTILS_SUCCESS;
+  }
+  if (allocator->alloc_fn == NULL || allocator->calloc_fn == NULL ||
+      allocator->realloc_fn == NULL || allocator->free_fn == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  g_c89su_allocator = *allocator;
+  return C89STRINGUTILS_SUCCESS;
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_get_allocator(c89stringutils_allocator_t *out_allocator) {
+  if (out_allocator == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_allocator = g_c89su_allocator;
+  return C89STRINGUTILS_SUCCESS;
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_alloc(size_t size, void **out_ptr) {
+  if (out_ptr == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  return g_c89su_allocator.alloc_fn(size, g_c89su_allocator.udata, out_ptr);
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_calloc(size_t count, size_t size, void **out_ptr) {
+  if (out_ptr == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  if (count != 0U && size > ((~(size_t)0U) / count)) {
+    return C89STRINGUTILS_ERANGE;
+  }
+  return g_c89su_allocator.calloc_fn(count, size, g_c89su_allocator.udata,
+                                     out_ptr);
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_realloc(void *ptr, size_t new_size, void **out_ptr) {
+  if (out_ptr == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  *out_ptr = NULL;
+  return g_c89su_allocator.realloc_fn(ptr, new_size, g_c89su_allocator.udata,
+                                      out_ptr);
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_dealloc(void *ptr) {
+  return g_c89su_allocator.free_fn(ptr, g_c89su_allocator.udata);
+}
+
+C89STRINGUTILS_NO_DISCARD C89STRINGUTILS_EXPORT c89stringutils_error_t
+c89stringutils_error_string(c89stringutils_error_t err, const char **out_str) {
+  if (out_str == NULL) {
+    return C89STRINGUTILS_EINVAL;
+  }
+  switch (err) {
+  case C89STRINGUTILS_SUCCESS:
+    *out_str = "C89STRINGUTILS_SUCCESS";
+    break;
+  case C89STRINGUTILS_ENOENT:
+    *out_str = "C89STRINGUTILS_ENOENT";
+    break;
+  case C89STRINGUTILS_EIO:
+    *out_str = "C89STRINGUTILS_EIO";
+    break;
+  case C89STRINGUTILS_ENOMEM:
+    *out_str = "C89STRINGUTILS_ENOMEM";
+    break;
+  case C89STRINGUTILS_EINVAL:
+    *out_str = "C89STRINGUTILS_EINVAL";
+    break;
+  case C89STRINGUTILS_ERANGE:
+    *out_str = "C89STRINGUTILS_ERANGE";
+    break;
+  case C89STRINGUTILS_ENOSYS:
+    *out_str = "C89STRINGUTILS_ENOSYS";
+    break;
+  case C89STRINGUTILS_STRUNCATE:
+    *out_str = "C89STRINGUTILS_STRUNCATE";
+    break;
+  case C89STRINGUTILS_ENOTSUP:
+    *out_str = "C89STRINGUTILS_ENOTSUP";
+    break;
+  default:
+    *out_str = "C89STRINGUTILS_UNKNOWN_ERROR";
+    break;
+  }
+  return C89STRINGUTILS_SUCCESS;
+}
+
+/**
+ * @brief Log errno details safely when dynamic string formatting fails.
+ * @param fn_name Name of the failing function.
+ * @param rc_val Negative return code to log.
+ */
+static void log_errno_failure(const char *fn_name, int rc_val) {
+#if defined(C89STRINGUTILS_HAVE_STRERROR_S)
+  char errbuf[256];
+  int err_rc = strerror_s(errbuf, sizeof(errbuf), errno);
+  if (err_rc != 0) {
+    LOG_DEBUG("strerror_s failed with rc=%d", err_rc);
+    errbuf[0] = '\0';
+  }
+  LOG_DEBUG("%s failed with rc=%d, error=%s", fn_name, rc_val, errbuf);
+#elif defined(C89STRINGUTILS_HAVE_STRERROR_R)
+  char errbuf[256];
+#if defined(C89STRINGUTILS_STRERROR_R_CHAR_P)
+  char *res = strerror_r(errno, errbuf, sizeof(errbuf));
+  LOG_DEBUG("%s failed with rc=%d, error=%s", fn_name, rc_val, res ? res : "");
+#else
+  int err_rc = 0;
+  errbuf[0] = '\0';
+  err_rc = strerror_r(errno, errbuf, sizeof(errbuf));
+  errbuf[sizeof(errbuf) - 1] = '\0';
+  if (err_rc != 0) {
+    errbuf[0] = '\0';
+  }
+  LOG_DEBUG("%s failed with rc=%d, error=%s", fn_name, rc_val, errbuf);
+#endif
+#else
+  const char *errstr = strerror(errno);
+  if (errstr != NULL) {
+    LOG_DEBUG("%s failed with rc=%d, error=%s", fn_name, rc_val, errstr);
+  } else {
+    LOG_DEBUG("%s failed with rc=%d, error=(null)", fn_name, rc_val);
+  }
+#endif
+}
+
 C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
                                                    va_list ap) {
   int ret = -1;
   int rc = -1;
   va_list ap2;
+  void *raw_ptr = NULL;
   char *string = NULL;
-  char *newstr = NULL;
-  size_t len;
+  size_t len = 0U;
+  c89stringutils_error_t alloc_rc = C89STRINGUTILS_SUCCESS;
 
   if (str == NULL) {
     LOG_DEBUG("str is NULL");
@@ -1047,11 +1311,12 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
     return -1;
   }
 
-  string = (char *)malloc(INIT_SZ);
-  if (string == NULL) {
+  alloc_rc = c89stringutils_alloc((size_t)INIT_SZ, &raw_ptr);
+  if (alloc_rc != C89STRINGUTILS_SUCCESS) {
     rc = -1;
     goto cleanup;
   }
+  string = (char *)raw_ptr;
 
   VA_COPY(ap2, ap);
   rc = vsnprintf(string, INIT_SZ, fmt, ap2);
@@ -1060,14 +1325,14 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
   if (rc < 0) { /* Bad length or legacy compiler truncation */
     size_t current_sz = INIT_SZ;
     while (rc < 0 && current_sz <= C89STRINGUTILS_VASPRINTF_MAX_SZ) {
-      char *t;
-      current_sz *= 2;
-      t = (char *)realloc(string, current_sz);
-      if (t == NULL) {
+      raw_ptr = NULL;
+      current_sz *= 2U;
+      alloc_rc = c89stringutils_realloc(string, current_sz, &raw_ptr);
+      if (alloc_rc != C89STRINGUTILS_SUCCESS) {
         rc = -1;
         goto cleanup;
       }
-      string = t;
+      string = (char *)raw_ptr;
       VA_COPY(ap2, ap);
       rc = vsnprintf(string, current_sz, fmt, ap2);
       va_end(ap2);
@@ -1087,13 +1352,14 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
     string = NULL;
     ret = 0;
   } else { /* bigger than initial, realloc allowing for nul */
-    len = (size_t)rc + 1;
-    newstr = (char *)realloc(string, len);
-    if (newstr == NULL) {
+    len = (size_t)rc + 1U;
+    raw_ptr = NULL;
+    alloc_rc = c89stringutils_realloc(string, len, &raw_ptr);
+    if (alloc_rc != C89STRINGUTILS_SUCCESS) {
       rc = -1;
       goto cleanup;
     }
-    string = newstr;
+    string = (char *)raw_ptr;
     VA_COPY(ap2, ap);
     rc = vsnprintf(string, len, fmt, ap2);
     va_end(ap2);
@@ -1107,45 +1373,9 @@ C89STRINGUTILS_EXPORT int c89stringutils_vasprintf(char **str, const char *fmt,
   }
 
 cleanup:
-  free(string);
+  c89stringutils_free(string);
   if (ret != 0) {
-#if defined(C89STRINGUTILS_HAVE_STRERROR_S)
-    {
-      char errbuf[256];
-      int err_rc = strerror_s(errbuf, sizeof(errbuf), errno);
-      if (err_rc != 0) {
-        LOG_DEBUG("strerror_s failed with rc=%d", err_rc);
-        errbuf[0] = '\0';
-      }
-      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
-    }
-#elif defined(C89STRINGUTILS_HAVE_STRERROR_R)
-    {
-      char errbuf[256];
-#if defined(C89STRINGUTILS_STRERROR_R_CHAR_P)
-      char *res = strerror_r(errno, errbuf, sizeof(errbuf));
-      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, res ? res : "");
-#else
-      int err_rc;
-      errbuf[0] = '\0';
-      err_rc = strerror_r(errno, errbuf, sizeof(errbuf));
-      errbuf[sizeof(errbuf) - 1] = '\0';
-      if (err_rc != 0) {
-        errbuf[0] = '\0';
-      }
-      LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errbuf);
-#endif
-    }
-#else
-    {
-      const char *errstr = strerror(errno);
-      if (errstr != NULL) {
-        LOG_DEBUG("vasprintf failed with rc=%d, error=%s", rc, errstr);
-      } else {
-        LOG_DEBUG("vasprintf failed with rc=%d, error=(null)", rc);
-      }
-    }
-#endif
+    log_errno_failure("vasprintf", rc);
     *str = NULL;
     errno = ENOMEM;
   }
@@ -1171,37 +1401,7 @@ C89STRINGUTILS_EXPORT int c89stringutils_asprintf(char **str, const char *fmt,
   va_end(ap);
 
   if (rc < 0) {
-#if defined(C89STRINGUTILS_HAVE_STRERROR_S)
-    char errbuf[256];
-    int err_rc = strerror_s(errbuf, sizeof(errbuf), errno);
-    if (err_rc != 0) {
-      LOG_DEBUG("strerror_s failed with rc=%d", err_rc);
-      errbuf[0] = '\0';
-    }
-    LOG_DEBUG("asprintf failed with rc=%d, error=%s", rc, errbuf);
-#elif defined(C89STRINGUTILS_HAVE_STRERROR_R)
-    char errbuf[256];
-#if defined(C89STRINGUTILS_STRERROR_R_CHAR_P)
-    char *res = strerror_r(errno, errbuf, sizeof(errbuf));
-    LOG_DEBUG("asprintf failed with rc=%d, error=%s", rc, res ? res : "");
-#else
-    int err_rc;
-    errbuf[0] = '\0';
-    err_rc = strerror_r(errno, errbuf, sizeof(errbuf));
-    errbuf[sizeof(errbuf) - 1] = '\0';
-    if (err_rc != 0) {
-      errbuf[0] = '\0';
-    }
-    LOG_DEBUG("asprintf failed with rc=%d, error=%s", rc, errbuf);
-#endif
-#else
-    const char *errstr = strerror(errno);
-    if (errstr != NULL) {
-      LOG_DEBUG("asprintf failed with rc=%d, error=%s", rc, errstr);
-    } else {
-      LOG_DEBUG("asprintf failed with rc=%d, error=(null)", rc);
-    }
-#endif
+    log_errno_failure("asprintf", rc);
   }
 
   return rc;
@@ -1211,7 +1411,7 @@ C89STRINGUTILS_EXPORT int c89stringutils_asprintf(char **str, const char *fmt,
  * @brief Internal va_list helper for appending formatted strings onto a heap
  * buffer.
  * @param unto Pointer to the destination heap string pointer (NULL or
- * malloc'd).
+ * allocated).
  * @param fmt Printf-style format string.
  * @param args Variadic argument list.
  * @return 0 on success, or -1 on error.
@@ -1221,11 +1421,13 @@ static int c89stringutils_vjasprintf(char **unto, const char *fmt, va_list args)
 static int c89stringutils_vjasprintf(char **unto, const char *fmt,
                                      va_list args) {
   char *new_part = NULL;
-  char *result;
-  size_t base_length;
-  size_t new_length;
+  void *raw_result = NULL;
+  char *result = NULL;
+  size_t base_length = 0U;
+  size_t new_length = 0U;
   int ret = -1;
   int rc = -1;
+  c89stringutils_error_t alloc_rc = C89STRINGUTILS_SUCCESS;
 
   rc = c89stringutils_vasprintf(&new_part, fmt, args);
 
@@ -1248,34 +1450,32 @@ static int c89stringutils_vjasprintf(char **unto, const char *fmt,
   new_length = strlen(new_part);
 #endif
 
-#if defined(C89STRINGUTILS_HAVE_REALLOCARRAY)
-  result = (char *)reallocarray(*unto, 1, base_length + new_length + 1);
-#else
-  result = (char *)realloc(*unto, base_length + new_length + 1);
-#endif
-  if (result == NULL) {
-    LOG_DEBUG("realloc failed with rc=-1");
+  alloc_rc =
+      c89stringutils_realloc(*unto, base_length + new_length + 1U, &raw_result);
+  if (alloc_rc != C89STRINGUTILS_SUCCESS) {
+    LOG_DEBUG("realloc failed with rc=%d", (int)alloc_rc);
     goto cleanup;
   }
+  result = (char *)raw_result;
   *unto = result;
 
 #if defined(C89STRINGUTILS_HAVE_MEMCPY_S)
   {
-    errno_t rc_cpy;
-    rc_cpy = memcpy_s(result + base_length, new_length + 1, new_part,
-                      new_length + 1);
+    errno_t rc_cpy = 0;
+    rc_cpy = memcpy_s(result + base_length, new_length + 1U, new_part,
+                      new_length + 1U);
     if (rc_cpy != (errno_t)C89STRINGUTILS_SUCCESS) {
       result[base_length] = '\0';
       goto cleanup;
     }
   }
 #else
-  memcpy(result + base_length, new_part, new_length + 1);
+  memcpy(result + base_length, new_part, new_length + 1U);
 #endif
   ret = 0;
 
 cleanup:
-  free(new_part);
+  c89stringutils_free(new_part);
   return ret;
 }
 
@@ -1327,7 +1527,12 @@ C89STRINGUTILS_EXPORT int jasprintf(char **unto, const char *fmt, ...) {
   return rc;
 }
 
-C89STRINGUTILS_EXPORT void c89stringutils_free(void *ptr) { free(ptr); }
+C89STRINGUTILS_EXPORT void c89stringutils_free(void *ptr) {
+  c89stringutils_error_t rc = c89stringutils_dealloc(ptr);
+  if (rc != C89STRINGUTILS_SUCCESS) {
+    LOG_DEBUG("c89stringutils_dealloc failed with rc=%d", (int)rc);
+  }
+}
 
 /* Prevent macro leakage in amalgamation builds */
 #ifdef snprintf

@@ -132,8 +132,8 @@ static int minimal_vsscanf(const char *buffer, const char *format,
   const char *p = format;
   const char *b = buffer;
   char token[64];
-  int consumed;
-  void *ptr;
+  int consumed = 0;
+  void *ptr = NULL;
 
   while (*p && *b) {
     if (is_scanf_space((unsigned char)*p)) {
@@ -193,12 +193,13 @@ static int minimal_vsscanf(const char *buffer, const char *format,
 #endif
       consumed = 0;
       if (suppress) {
+        int scan_rc = 0;
 #if defined(_MSC_VER) && _MSC_VER >= 1400
-        (void)sscanf_s(b, token, &consumed);
+        scan_rc = sscanf_s(b, token, &consumed);
 #else
-        (void)scan_fn(b, token, &consumed);
+        scan_rc = scan_fn(b, token, &consumed);
 #endif
-        if (consumed == 0)
+        if ((scan_rc < 0) | (consumed == 0))
           return count;
         b += consumed;
         continue;
@@ -246,7 +247,7 @@ static int minimal_vfscanf(FILE *stream, const char *format, va_list args) {
   int count = 0;
   const char *p = format;
   char token[64];
-  void *ptr;
+  void *ptr = NULL;
 
   while (*p) {
     if (is_scanf_space((unsigned char)*p)) {
@@ -375,9 +376,9 @@ c89stringutils_abort_handler_s(const char *msg, void *ptr, errno_t error) {
 
 C89STRINGUTILS_EXPORT void
 c89stringutils_ignore_handler_s(const char *msg, void *ptr, errno_t error) {
-  (void)msg;
-  (void)ptr;
-  (void)error;
+  if (((msg != NULL) | (ptr != NULL) | (error != 0)) != 0) {
+    return;
+  }
 }
 #endif
 
@@ -637,7 +638,7 @@ C89STRINGUTILS_EXPORT int c89stringutils_vswprintf_s(wchar_t *buffer,
   return ret;
 #else
   if (argptr != NULL) {
-    /* parameter used without (void) casting */
+    /* touch unused parameter */
   }
   buffer[0] = L'\0';
   /* Fallback for missing vswprintf */

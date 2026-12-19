@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11...3.28)
+cmake_minimum_required(VERSION 3.15...4.0)
 
 if (NOT DEFINED PROJECT_NAME AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     if (CMAKE_SYSTEM_NAME MATCHES "^(Windows|DOS)$")
@@ -17,11 +17,7 @@ project(
 )
 
 if (NOT DEFINED PROJECT_IS_TOP_LEVEL)
-    if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-        set(PROJECT_IS_TOP_LEVEL ON)
-    else ()
-        set(PROJECT_IS_TOP_LEVEL OFF)
-    endif ()
+    string(COMPARE EQUAL "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}" PROJECT_IS_TOP_LEVEL)
 endif ()
 
 if ((CMAKE_SYSTEM_NAME STREQUAL "DOS" OR NOT CMAKE_SIZEOF_VOID_P)
@@ -40,7 +36,8 @@ if (PROJECT_IS_TOP_LEVEL)
 else ()
     set(_c89su_default_testing OFF)
 endif ()
-foreach (_test_alias
+foreach (_test_alias IN ITEMS
+        C89STRINGUTILS_BUILD_TESTS
         C89STRINGUTILS_TESTING
         BUILD_TESTING_C89STRINGUTILS
         c89stringutils_TESTING
@@ -51,20 +48,92 @@ foreach (_test_alias
 endforeach ()
 unset(_test_alias)
 
-option(C89STRINGUTILS_BUILD_TESTING "Build c89stringutils tests" "${_c89su_default_testing}")
-unset(_c89su_default_testing)
+set(_c89su_default_install "${PROJECT_IS_TOP_LEVEL}")
+if (CMAKE_SYSTEM_NAME STREQUAL "DOS")
+    set(_c89su_default_install OFF)
+endif ()
 
-option(C89STRINGUTILS_INSTALL "Generate install and packaging targets for c89stringutils" "${PROJECT_IS_TOP_LEVEL}")
+option(C89STRINGUTILS_BUILD_TESTING "Build c89stringutils tests" "${_c89su_default_testing}")
+option(C89STRINGUTILS_INSTALL "Generate install and packaging targets for c89stringutils" "${_c89su_default_install}")
 option(C89STRINGUTILS_BUILD_AMALGAMATION "Generate STB-style single-file header amalgamation" OFF)
 option(C89STRINGUTILS_FORCE_FALLBACKS "Force pure C89 fallbacks for coverage testing" OFF)
+option(C89STRINGUTILS_USE_STATIC_CRT "Use static CRT (/MT, /MTd) on MSVC" OFF)
+option(C89STRINGUTILS_USE_UNICODE "Use UNICODE charset definitions" OFF)
+option(C89STRINGUTILS_MULTI_THREADED "Enable multi-threaded build mode" ON)
 option(C89STRINGUTILS_LTO "Enable Link-Time Optimization (LTO)" OFF)
+option(C89STRINGUTILS_COVERAGE "Enable code coverage instrumentation" OFF)
+option(CODE_COVERAGE "Enable code coverage instrumentation" OFF)
+unset(_c89su_default_testing)
+unset(_c89su_default_install)
+
 set(C89STRINGUTILS_CRT_LINKAGE "" CACHE STRING "MSVC CRT Linkage: Static, Shared, or empty for default")
+set(C89STRINGUTILS_CHARSET "" CACHE STRING "Character set: UNICODE, ANSI, MBCS, or empty for default")
+set(C89STRINGUTILS_THREADING "" CACHE STRING "Threading: Multi-threaded/ON, Single-threaded/OFF, or empty for default")
 set(C89STRINGUTILS_MSVC_RTC "" CACHE STRING "MSVC Runtime Checks: RTC1, RTCs, RTCu, RTCsu, RTCus, OFF, or empty")
+
+foreach (_c89su_opt IN ITEMS CRT_LINKAGE CHARSET THREADING MSVC_RTC)
+    if (DEFINED "CDD_${_c89su_opt}" AND NOT "${CDD_${_c89su_opt}}" STREQUAL ""
+            AND "${C89STRINGUTILS_${_c89su_opt}}" STREQUAL "")
+        set(_C89SU_EFFECTIVE_${_c89su_opt} "${CDD_${_c89su_opt}}")
+    else ()
+        set(_C89SU_EFFECTIVE_${_c89su_opt} "${C89STRINGUTILS_${_c89su_opt}}")
+    endif ()
+endforeach ()
+unset(_c89su_opt)
+
+set(_C89SU_EFFECTIVE_LTO "${C89STRINGUTILS_LTO}")
+if (DEFINED CDD_LTO AND CDD_LTO)
+    set(_C89SU_EFFECTIVE_LTO ON)
+endif ()
+
+# Acknowledge shared CI matrix variables so CMake emits zero unused-CLI warnings
+if (PROJECT_IS_TOP_LEVEL)
+    foreach (_c89su_ci_var IN ITEMS
+            BUILD_SHARED_LIBS
+            CMAKE_BUILD_TYPE
+            VCPKG_CRT_LINKAGE
+            TARGET_ARCH
+            CDD_CHARSET
+            CDD_THREADING
+            CDD_MSVC_RTC
+            CDD_CRT_LINKAGE
+            CDD_LTO
+            CDD_DEPS
+            C89STRINGUTILS_TESTING
+            c89stringutils_TESTING
+            FETCHCONTENT_SOURCE_DIR_AUTO-WIN-MSVC
+            FETCHCONTENT_SOURCE_DIR_AUTO_WIN_MSVC
+            FETCHCONTENT_SOURCE_DIR_C-ABSTRACT-HTTP
+            FETCHCONTENT_SOURCE_DIR_C_ABSTRACT_HTTP
+            FETCHCONTENT_SOURCE_DIR_C-ORM
+            FETCHCONTENT_SOURCE_DIR_C_ORM
+            FETCHCONTENT_SOURCE_DIR_C-STR-SPAN
+            FETCHCONTENT_SOURCE_DIR_C_STR_SPAN
+            FETCHCONTENT_SOURCE_DIR_C89STRINGUTILS
+            FETCHCONTENT_SOURCE_DIR_CDD-C
+            FETCHCONTENT_SOURCE_DIR_CDD_C
+            FETCHCONTENT_SOURCE_DIR_CFS
+            FETCHCONTENT_SOURCE_DIR_C_FS
+            FETCHCONTENT_SOURCE_DIR_GREATEST
+            FETCHCONTENT_SOURCE_DIR_PARSON)
+        if (DEFINED ${_c89su_ci_var})
+            set(_c89su_cli_ack "${${_c89su_ci_var}}")
+        endif ()
+    endforeach ()
+    unset(_c89su_ci_var)
+    unset(_c89su_cli_ack)
+endif ()
+
+string(REGEX REPLACE "^[/-]" "" _C89SU_RTC_CLEAN "${_C89SU_EFFECTIVE_MSVC_RTC}")
+set(_C89SU_MSVC_RTC_ACTIVE FALSE)
+if (_C89SU_RTC_CLEAN MATCHES "^RTC(1|s|u|su|us)$")
+    set(_C89SU_MSVC_RTC_ACTIVE TRUE)
+endif ()
 
 if (MSVC)
     set(_c89su_strip_re "[/-]M[TD]d?")
-    if (C89STRINGUTILS_MSVC_RTC MATCHES "^([Oo][Ff][Ff]|[Nn][Oo][Nn][Ee]|RTC(1|s|u|su|us))$")
-        string(APPEND _c89su_strip_re "|[/-]RTC[1su]+")
+    if (_C89SU_RTC_CLEAN MATCHES "^([Oo][Ff][Ff]|[Nn][Oo][Nn][Ee]|RTC(1|s|u|su|us))$")
+        string(APPEND _c89su_strip_re "|[/-]RTC[1csu]+")
     endif ()
     string(REGEX REPLACE "[/-]W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
     foreach (_cfg "" _DEBUG _RELEASE _MINSIZEREL _RELWITHDEBINFO)
@@ -99,35 +168,78 @@ function(_c89stringutils_dos16_flags out_c_flags out_link_flag)
 endfunction()
 
 function(c89stringutils_configure_target target_name)
+    get_target_property(_target_type "${target_name}" TYPE)
+
     set_target_properties("${target_name}" PROPERTIES
         C_STANDARD 90
         C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN YES
     )
-    if ("c_std_90" IN_LIST CMAKE_C_COMPILE_FEATURES AND DEFINED CMAKE_C90_STANDARD_COMPILE_OPTION)
+    if ("c_std_90" IN_LIST CMAKE_C_COMPILE_FEATURES
+            AND DEFINED CMAKE_C90_STANDARD_COMPILE_OPTION
+            AND NOT CMAKE_C_COMPILER_ID MATCHES "Watcom")
         target_compile_features("${target_name}" PRIVATE c_std_90)
-        set_target_properties("${target_name}" PROPERTIES
-            C_EXTENSIONS OFF
-            C_STANDARD_REQUIRED ON
-        )
+    endif ()
+    if (NOT CMAKE_C_COMPILER_ID MATCHES "Watcom")
+        set_property(TARGET "${target_name}" PROPERTY C_EXTENSIONS OFF)
+        if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER 1900)
+            set_property(TARGET "${target_name}" PROPERTY C_STANDARD_REQUIRED ON)
+        endif ()
     endif ()
 
     if (CMAKE_C_COMPILER_ID MATCHES "^(ARMClang|AppleClang|Clang|GNU|LCC)$")
         target_compile_options("${target_name}" PRIVATE
             -Werror -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion
-            -Wcast-align -Wstrict-prototypes -Wold-style-definition
-            -Wmissing-prototypes -Wmissing-declarations -Wundef
-            -Wpointer-arith -Wcast-qual -Wwrite-strings
+            -Wsign-conversion -Wcast-align -Wundef -Wpointer-arith -Wcast-qual
+            -Wwrite-strings
+            "$<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wdeclaration-after-statement>"
         )
+        if (CMAKE_C_COMPILER_ID MATCHES "Clang")
+            target_compile_options("${target_name}" PRIVATE -Wshorten-64-to-32)
+        endif ()
+        if (PROJECT_IS_TOP_LEVEL AND (C89STRINGUTILS_COVERAGE OR CODE_COVERAGE
+                OR CMAKE_C_FLAGS MATCHES "--coverage|-ftest-coverage"))
+            if (CMAKE_C_COMPILER_ID STREQUAL "GNU")
+                target_compile_options("${target_name}" PRIVATE
+                    "$<$<CONFIG:Debug>:-U_FORTIFY_SOURCE;-D_FORTIFY_SOURCE=0;-fno-builtin>"
+                )
+            endif ()
+            target_compile_options("${target_name}" PRIVATE
+                "$<$<CONFIG:Debug>:-fprofile-arcs;-ftest-coverage>"
+            )
+            target_link_options("${target_name}" PRIVATE
+                "$<$<CONFIG:Debug>:--coverage>"
+            )
+        endif ()
+    elseif (CMAKE_C_COMPILER_ID MATCHES "Watcom")
+        target_compile_options("${target_name}" PRIVATE -w4 -we)
+        if (CMAKE_SYSTEM_NAME STREQUAL "DOS")
+            target_compile_options("${target_name}" PRIVATE -d0)
+            if (_target_type STREQUAL "EXECUTABLE")
+                target_link_options("${target_name}" PRIVATE "SHELL:option eliminate")
+            endif ()
+        endif ()
     elseif (MSVC)
         target_compile_options("${target_name}" PRIVATE -W4 -WX)
         if (CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL "19.10")
             target_compile_options("${target_name}" PRIVATE -permissive-)
         endif ()
+        if (NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+            if (_target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
+                target_link_options("${target_name}" PRIVATE "/MANIFEST:NO")
+            endif ()
+            if (POLICY CMP0141 AND (NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
+                    OR CMAKE_MSVC_DEBUG_INFORMATION_FORMAT STREQUAL ""))
+                set_property(TARGET "${target_name}" PROPERTY
+                    MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+            endif ()
+        endif ()
 
-        string(TOUPPER "${C89STRINGUTILS_CRT_LINKAGE}" _crt_upper)
-        if (_crt_upper STREQUAL "STATIC")
+        string(TOUPPER "${_C89SU_EFFECTIVE_CRT_LINKAGE}" _crt_upper)
+        if (_crt_upper MATCHES "^(STATIC|[/-]?MTD?)$" OR C89STRINGUTILS_USE_STATIC_CRT)
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-        elseif (_crt_upper STREQUAL "SHARED")
+        elseif (_crt_upper MATCHES "^(SHARED|DYNAMIC|[/-]?MDD?)$")
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
         elseif (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")
             set(_msvc_rt "${CMAKE_MSVC_RUNTIME_LIBRARY}")
@@ -137,52 +249,88 @@ function(c89stringutils_configure_target target_name)
         else ()
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
         endif ()
+        set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_LIBRARY "${_msvc_rt}")
 
-        if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.15")
-            set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_LIBRARY "${_msvc_rt}")
-        elseif (_msvc_rt STREQUAL "MultiThreaded")
-            target_compile_options("${target_name}" PRIVATE /MT)
-        elseif (_msvc_rt STREQUAL "MultiThreadedDebug")
-            target_compile_options("${target_name}" PRIVATE /MTd)
-        elseif (_msvc_rt STREQUAL "MultiThreadedDLL")
-            target_compile_options("${target_name}" PRIVATE /MD)
-        elseif (_msvc_rt STREQUAL "MultiThreadedDebugDLL")
-            target_compile_options("${target_name}" PRIVATE /MDd)
-        elseif (_msvc_rt MATCHES "DLL$")
-            target_compile_options("${target_name}" PRIVATE "$<$<CONFIG:Debug>:/MDd>$<$<NOT:$<CONFIG:Debug>>:/MD>")
-        else ()
-            target_compile_options("${target_name}" PRIVATE "$<$<CONFIG:Debug>:/MTd>$<$<NOT:$<CONFIG:Debug>>:/MT>")
+        set(_cmp0184 "")
+        if (POLICY CMP0184)
+            cmake_policy(GET CMP0184 _cmp0184)
         endif ()
+        if (_C89SU_RTC_CLEAN MATCHES "^([Oo][Ff][Ff]|[Nn][Oo][Nn][Ee]|RTC(1|s|u|su|us))$")
+            if (_cmp0184 STREQUAL "NEW")
+                set(_rtc_prop "")
+                if (_C89SU_RTC_CLEAN MATCHES "^RTC(1|su|us)$")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:StackFrameErrorCheck;UninitializedVariable>")
+                elseif (_C89SU_RTC_CLEAN STREQUAL "RTCs")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:StackFrameErrorCheck>")
+                elseif (_C89SU_RTC_CLEAN STREQUAL "RTCu")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:UninitializedVariable>")
+                endif ()
+                set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_CHECKS "${_rtc_prop}")
+                if (_C89SU_MSVC_RTC_ACTIVE)
+                    target_compile_options("${target_name}" PRIVATE "$<$<CONFIG:Debug>:/Od;/Ob0>")
+                endif ()
+            elseif (_C89SU_MSVC_RTC_ACTIVE)
+                target_compile_options("${target_name}" PRIVATE "$<$<CONFIG:Debug>:/Od;/Ob0;/${_C89SU_RTC_CLEAN}>")
+            endif ()
+        endif ()
+    endif ()
 
-        if (C89STRINGUTILS_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
-            target_compile_options("${target_name}" PRIVATE "$<$<CONFIG:Debug>:/${C89STRINGUTILS_MSVC_RTC}>")
+    string(TOUPPER "${_C89SU_EFFECTIVE_CHARSET}" _charset_upper)
+    if (_charset_upper MATCHES "^(UNICODE|ON|TRUE|1)$" OR C89STRINGUTILS_USE_UNICODE)
+        target_compile_definitions("${target_name}" PRIVATE UNICODE _UNICODE)
+    elseif (_charset_upper MATCHES "^(ANSI|_?MBCS)$" AND (WIN32 OR MSVC))
+        target_compile_definitions("${target_name}" PRIVATE _MBCS)
+    endif ()
+
+    string(TOUPPER "${_C89SU_EFFECTIVE_THREADING}" _threading_upper)
+    set(_use_mt "${C89STRINGUTILS_MULTI_THREADED}")
+    if (_threading_upper MATCHES "^(ON|TRUE|1|MULTI|MULTI[-_]?THREADED)$")
+        set(_use_mt TRUE)
+    elseif (_threading_upper MATCHES "^(OFF|FALSE|0|SINGLE|SINGLE[-_]?THREADED)$")
+        set(_use_mt FALSE)
+    endif ()
+    if (_use_mt)
+        target_compile_definitions("${target_name}" PRIVATE
+            C89STRINGUTILS_MULTI_THREADED=1
+            GREATEST_MULTI_THREADED=1
+        )
+        if (NOT WIN32 AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
+            set(THREADS_PREFER_PTHREAD_FLAG ON)
+            find_package(Threads QUIET)
+            if (Threads_FOUND)
+                target_link_libraries("${target_name}" PRIVATE Threads::Threads)
+            endif ()
         endif ()
+    else ()
+        target_compile_definitions("${target_name}" PRIVATE
+            C89STRINGUTILS_SINGLE_THREADED=1
+            GREATEST_SINGLE_THREADED=1
+        )
     endif ()
 
     _c89stringutils_dos16_flags(_dos_c_flags _dos_link_flag)
     if (_dos_c_flags)
         target_compile_options("${target_name}" PRIVATE ${_dos_c_flags})
     endif ()
-    get_target_property(_target_type "${target_name}" TYPE)
     if (_dos_link_flag AND _target_type STREQUAL "EXECUTABLE")
-        if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.13")
-            target_link_options("${target_name}" PRIVATE "SHELL:${_dos_link_flag}")
-        else ()
-            set_property(TARGET "${target_name}" APPEND_STRING PROPERTY LINK_FLAGS " ${_dos_link_flag}")
-        endif ()
+        target_link_options("${target_name}" PRIVATE "SHELL:${_dos_link_flag}")
     endif ()
 
-    if (C89STRINGUTILS_LTO OR CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+    if (MSVC AND _C89SU_MSVC_RTC_ACTIVE)
+        set_property(TARGET "${target_name}" PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
+    elseif ((_C89SU_EFFECTIVE_LTO OR CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+            AND NOT CMAKE_C_COMPILER_ID MATCHES "Watcom"
+            AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
         if (NOT DEFINED _C89STRINGUTILS_IPO_SUPPORTED)
             include(CheckIPOSupported)
-            check_ipo_supported(RESULT _ipo_ok)
+            check_ipo_supported(RESULT _ipo_ok LANGUAGES C)
             set(_C89STRINGUTILS_IPO_SUPPORTED "${_ipo_ok}" CACHE INTERNAL "IPO support")
         endif ()
         set_property(TARGET "${target_name}" PROPERTY INTERPROCEDURAL_OPTIMIZATION "${_C89STRINGUTILS_IPO_SUPPORTED}")
     endif ()
 
     if (PROJECT_IS_TOP_LEVEL)
-        if (WIN32 OR CYGWIN)
+        if (WIN32 OR CYGWIN OR MSYS OR CMAKE_SYSTEM_NAME STREQUAL "DOS")
             set(_lib_dir "${PROJECT_BINARY_DIR}")
             set(_bin_dir "${PROJECT_BINARY_DIR}")
         else ()
@@ -206,6 +354,62 @@ endfunction()
 #####################
 
 function(_c89stringutils_generate_config out_header)
+    if (MSVC)
+        set(C89STRINGUTILS_HAVE_WCHAR_H ON)
+        set(C89STRINGUTILS_HAVE_VSWPRINTF ON)
+        set(C89STRINGUTILS_HAVE__VSCPRINTF ON)
+        set(C89STRINGUTILS_HAVE_PRINTF_I64D ON)
+        set(C89STRINGUTILS_HAVE_PRINTF_IU ON)
+        set(C89STRINGUTILS_HAVE___INT64 ON)
+        if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1310)
+            set(C89STRINGUTILS_HAVE_LONG_LONG ON)
+        endif ()
+        if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1400)
+            set(C89STRINGUTILS_HAVE_ERRNO_T ON)
+        endif ()
+        if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1900)
+            set(C89STRINGUTILS_HAVE_PRINTF_ZU ON)
+            set(C89STRINGUTILS_HAVE_PRINTF_LLD ON)
+        endif ()
+        if (NOT C89STRINGUTILS_FORCE_FALLBACKS)
+            set(C89STRINGUTILS_HAVE__VSNPRINTF ON)
+            set(C89STRINGUTILS_HAVE__STRNICMP ON)
+            set(C89STRINGUTILS_HAVE__STRICMP ON)
+            if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1400)
+                set(C89STRINGUTILS_HAVE_VSNPRINTF_S ON)
+                set(C89STRINGUTILS_HAVE__VSNPRINTF_S ON)
+                set(C89STRINGUTILS_HAVE_VFPRINTF_S ON)
+                set(C89STRINGUTILS_HAVE_FPRINTF_S ON)
+                set(C89STRINGUTILS_HAVE_STRNCPY_S ON)
+                set(C89STRINGUTILS_HAVE_STRCPY_S ON)
+                set(C89STRINGUTILS_HAVE_STRCAT_S ON)
+                set(C89STRINGUTILS_HAVE_STRNCAT_S ON)
+                set(C89STRINGUTILS_HAVE_STRNLEN ON)
+                set(C89STRINGUTILS_HAVE_STRNLEN_S ON)
+                set(C89STRINGUTILS_HAVE_MEMCPY_S ON)
+                set(C89STRINGUTILS_HAVE_TMPFILE_S ON)
+                set(C89STRINGUTILS_HAVE_FOPEN_S ON)
+                set(C89STRINGUTILS_HAVE_FREOPEN_S ON)
+                set(C89STRINGUTILS_HAVE_STRERROR_S ON)
+            endif ()
+            if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1800)
+                set(C89STRINGUTILS_HAVE_VSSCANF ON)
+                set(C89STRINGUTILS_HAVE_VSSCANF_S ON)
+                set(C89STRINGUTILS_HAVE_VFSCANF ON)
+                set(C89STRINGUTILS_HAVE_VFSCANF_S ON)
+            endif ()
+            if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1900)
+                set(C89STRINGUTILS_HAVE_VSNPRINTF ON)
+                set(C89STRINGUTILS_HAVE_VSNPRINTF_NULL ON)
+            endif ()
+        endif ()
+        configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.h.in"
+            "${out_header}"
+        )
+        return()
+    endif ()
+
     include(CheckIncludeFile)
     include(CheckSymbolExists)
     include(CheckCSourceCompiles)
@@ -402,7 +606,7 @@ if (C89STRINGUTILS_BUILD_TESTING)
     enable_testing()
     if (PROJECT_IS_TOP_LEVEL)
         file(WRITE "${PROJECT_BINARY_DIR}/CTestCustom.cmake"
-            [[set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*CMakeFiles.*" ".*greatest.*" ".*stb_sprintf\.h")]] "\n"
+            [[set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*CMakeFiles.*" ".*greatest.*" ".*stb_sprintf\.h" ".*_amalgamation\.h")]] "\n"
         )
     endif ()
     add_subdirectory(c89stringutils/tests)

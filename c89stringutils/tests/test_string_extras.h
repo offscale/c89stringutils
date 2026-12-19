@@ -24,7 +24,8 @@ extern "C" {
 #define C89SU_TEST_CLEANUP_MACROS 1
 
 #if defined(_MSC_VER)
-/** @brief Constant loop condition avoiding MSVC C4127 under /W4 /WX */
+/** @brief Constant loop condition avoiding MSVC C4127 and C4702 under /W4 /WX
+ */
 #define C89SU_TEST_WHILE_0 (0, 0)
 #else
 /** @brief Constant loop condition for standard C89 do-while macro wrappers */
@@ -90,6 +91,19 @@ extern "C" {
 static const char *test_buffer = "hello world";
 /** @brief Test target */
 static const char *test_target = "hello\0\0\0";
+
+/**
+ * @brief Restore a saved constraint handler without discarding return values.
+ * @param handler Handler to restore.
+ */
+static void
+c89su_restore_handler_extras(c89stringutils_constraint_handler_t handler) {
+  c89stringutils_constraint_handler_t prev =
+      c89stringutils_set_constraint_handler_s(handler);
+  if (prev == NULL) {
+    return;
+  }
+}
 
 /**
  * @brief Test case
@@ -561,7 +575,7 @@ TEST x_strcpy_s_should_succeed(void) {
   ASSERT_EQ_CLEANUP('\0', buf[0]);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_extras(old);
   return res;
 }
 
@@ -609,7 +623,7 @@ TEST x_strncpy_s_should_succeed(void) {
   ASSERT_EQ_CLEANUP('\0', buf[0]);
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_extras(old);
   return res;
 }
 
@@ -654,7 +668,7 @@ TEST x_strcat_s_should_succeed(void) {
   ASSERT_CLEANUP(rc == 22 || rc == 34); /* EINVAL or ERANGE */
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_extras(old);
   return res;
 }
 
@@ -736,7 +750,7 @@ TEST x_strncat_s_should_succeed(void) {
   ASSERT_EQ_CLEANUP(22, rc); /* EINVAL */
 
 cleanup:
-  (void)c89stringutils_set_constraint_handler_s(old);
+  c89su_restore_handler_extras(old);
   return res;
 }
 
@@ -1041,6 +1055,8 @@ cleanup:
  * @brief Test suite
  */
 
+extern int g_mock_calloc_fail;
+extern int g_mock_use_greatest_oom;
 extern int g_mock_strncpy_s_countdown;
 extern int g_mock_memcpy_s_countdown;
 extern int g_mock_strcpy_s_countdown;
@@ -1049,12 +1065,12 @@ extern int g_mock_ungetc_countdown;
 extern int g_mock_fprintf_countdown;
 extern int g_mock_fopen_fail;
 
-static void mock_reset_cb(void *data) {
-  if (data != NULL) {
-    *(int *)data = 0;
-  }
+static greatest_err_t reset_string_extras_mock_state(void) {
+  c89stringutils_error_t rst_rc = C89STRINGUTILS_SUCCESS;
   g_mock_malloc_fail = 0;
+  g_mock_calloc_fail = 0;
   g_mock_realloc_fail = 0;
+  g_mock_use_greatest_oom = 0;
   g_mock_vsnprintf_fail = 0;
   g_mock_vsnprintf_ret = 0;
   g_mock_strerror_null = 0;
@@ -1070,6 +1086,17 @@ static void mock_reset_cb(void *data) {
   g_mock_strcat_s_countdown = -1;
   g_mock_ungetc_countdown = -1;
   g_mock_fprintf_countdown = -1;
+  rst_rc = c89stringutils_set_allocator(NULL);
+  if (rst_rc != C89STRINGUTILS_SUCCESS) {
+    return GREATEST_ERR_FAILURE;
+  }
+  return greatest_oom_reset();
+}
+
+SETUP_CB(mock_setup_extras_cb) { CB_TRY(reset_string_extras_mock_state()); }
+
+TEARDOWN_CB(mock_teardown_extras_cb) {
+  CB_TRY(reset_string_extras_mock_state());
 }
 
 #if defined(C89STRINGUTILS_FORCE_FALLBACKS)
@@ -1258,8 +1285,8 @@ cleanup:
 }
 
 SUITE(strnstr_suite) {
-  SET_SETUP(mock_reset_cb, NULL);
-  SET_TEARDOWN(mock_reset_cb, NULL);
+  SET_SETUP(mock_setup_extras_cb, NULL);
+  SET_TEARDOWN(mock_teardown_extras_cb, NULL);
   RUN_TEST(x_strnstr_should_succeed);
   RUN_TEST(x_strnstr_should_fail);
   RUN_TEST(x_format_specifiers_should_succeed);
