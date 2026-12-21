@@ -867,7 +867,7 @@ extern C89STRINGUTILS_EXPORT int c89stringutils_strcasecmp(const char *s1,
 #define c89stringutils_strnstr(buffer, target, bufferLength)                   \
   ((((const void *)(buffer)) == NULL || ((const void *)(target)) == NULL)      \
        ? NULL                                                                  \
-       : strnstr((buffer), (target), (bufferLength)))
+       : (strnstr)((buffer), (target), (bufferLength)))
 #else
 extern C89STRINGUTILS_EXPORT char *c89stringutils_strnstr(const char *buffer,
                                                           const char *target,
@@ -885,7 +885,7 @@ extern C89STRINGUTILS_EXPORT char *c89stringutils_strnstr(const char *buffer,
 #define c89stringutils_strcasestr(h, n)                                        \
   ((((const void *)(h)) == NULL || ((const void *)(n)) == NULL)                \
        ? NULL                                                                  \
-       : strcasestr((h), (n)))
+       : (strcasestr)((h), (n)))
 #else
 extern C89STRINGUTILS_EXPORT char *c89stringutils_strcasestr(const char *h,
                                                              const char *n);

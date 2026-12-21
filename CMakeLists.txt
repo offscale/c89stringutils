@@ -196,7 +196,10 @@ function(c89stringutils_configure_target target_name)
             "$<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wdeclaration-after-statement>"
         )
         if (CMAKE_C_COMPILER_ID MATCHES "Clang")
-            target_compile_options("${target_name}" PRIVATE -Wshorten-64-to-32)
+            target_compile_options("${target_name}" PRIVATE
+                -Wshorten-64-to-32
+                "$<$<COMPILE_LANGUAGE:C>:-Wc99-extensions;-Wc11-extensions>"
+            )
         endif ()
         if (PROJECT_IS_TOP_LEVEL AND (C89STRINGUTILS_COVERAGE OR CODE_COVERAGE
                 OR CMAKE_C_FLAGS MATCHES "--coverage|-ftest-coverage"))
@@ -237,8 +240,16 @@ function(c89stringutils_configure_target target_name)
         endif ()
 
         string(TOUPPER "${_C89SU_EFFECTIVE_CRT_LINKAGE}" _crt_upper)
-        if (_crt_upper MATCHES "^(STATIC|[/-]?MTD?)$" OR C89STRINGUTILS_USE_STATIC_CRT)
+        if (_crt_upper STREQUAL "MULTITHREADED")
+            set(_msvc_rt "MultiThreaded")
+        elseif (_crt_upper STREQUAL "MULTITHREADEDDEBUG")
+            set(_msvc_rt "MultiThreadedDebug")
+        elseif (_crt_upper MATCHES "^(STATIC|[/-]?MTD?)$" OR C89STRINGUTILS_USE_STATIC_CRT)
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        elseif (_crt_upper STREQUAL "MULTITHREADEDDLL")
+            set(_msvc_rt "MultiThreadedDLL")
+        elseif (_crt_upper STREQUAL "MULTITHREADEDDEBUGDLL")
+            set(_msvc_rt "MultiThreadedDebugDLL")
         elseif (_crt_upper MATCHES "^(SHARED|DYNAMIC|[/-]?MDD?)$")
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
         elseif (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")

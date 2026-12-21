@@ -680,9 +680,9 @@ static void spy_constraint_handler(const char *msg, void *ptr, errno_t error) {
   if (s_active_constraint_spy == NULL) {
     return;
   }
-  if (msg != NULL && strstr(msg, "sscanf_s") != NULL) {
+  if (msg != NULL && (strstr)(msg, "sscanf_s") != NULL) {
     grc = greatest_spy_record(s_active_constraint_spy, "sscanf_violation");
-  } else if (msg != NULL && strstr(msg, "fopen_s") != NULL) {
+  } else if (msg != NULL && (strstr)(msg, "fopen_s") != NULL) {
     grc = greatest_spy_record(s_active_constraint_spy, "fopen_violation");
   } else if (ptr != NULL || error != 0) {
     grc = greatest_spy_record(s_active_constraint_spy, "other_violation");

@@ -88,7 +88,7 @@ static int is_scanf_space(int c) {
  * @return Pointer to the character immediately following the specifier.
  */
 static const char *advance_scanf_spec(const char *p) {
-  while (*p && strchr("cdieEfgGosuxXpn[", *p) == NULL)
+  while (*p && (strchr)("cdieEfgGosuxXpn[", *p) == NULL)
     p++;
   if (*p == '[') {
     p++;
