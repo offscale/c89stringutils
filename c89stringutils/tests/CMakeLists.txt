@@ -53,9 +53,17 @@ target_include_directories(c89stringutils_tests
     PRIVATE
         "$<TARGET_PROPERTY:c89stringutils,INTERFACE_INCLUDE_DIRECTORIES>"
 )
+target_include_directories(c89stringutils_tests
+    SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:greatest::greatest,INTERFACE_INCLUDE_DIRECTORIES>"
+)
 target_link_libraries(c89stringutils_tests PRIVATE greatest::greatest)
 
 _c89stringutils_add_test(test_lib "${CMAKE_CURRENT_SOURCE_DIR}/test_lib.c")
+target_include_directories(test_lib
+    SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:greatest::greatest,INTERFACE_INCLUDE_DIRECTORIES>"
+)
 target_link_libraries(test_lib
     PRIVATE
         c89stringutils::c89stringutils

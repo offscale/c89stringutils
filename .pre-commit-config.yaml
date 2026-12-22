@@ -1,3 +1,6 @@
+# @file .pre-commit-config.yaml
+# @brief Pre-commit configuration for c89stringutils using SamuelMarks/c-ci@master.
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -15,74 +18,84 @@ repos:
     hooks:
       - id: cppcheck
         name: Cppcheck
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" cppcheck
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" cppcheck
         language: python
         pass_filenames: false
         types_or: [c, c++]
       - id: build-gcc
         name: Build (GCC)
-        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build gcc
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build gcc
         language: python
         pass_filenames: false
       - id: test-gcc
         name: Test (GCC)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" test gcc
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" test gcc
         language: python
         pass_filenames: false
       - id: build-clang
         name: Build (Clang)
-        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build clang
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build clang
         language: python
         pass_filenames: false
       - id: test-clang
         name: Test (Clang)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" test clang
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" test clang
+        language: python
+        pass_filenames: false
+      - id: build-msvc-2026-wine
+        name: Build and Test (MSVC 2026 Wine)
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build msvc_2026_wine
         language: python
         pass_filenames: false
       - id: build-msvc
         name: Build (MSVC)
-        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build msvc
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build msvc
         language: python
         pass_filenames: false
       - id: test-msvc
         name: Test (MSVC)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" test msvc
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" test msvc
         language: python
         pass_filenames: false
       - id: build-mingw
         name: Build (MinGW)
-        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" build mingw
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build mingw
         language: python
         pass_filenames: false
       - id: test-mingw
         name: Test (MinGW)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" test mingw
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" test mingw
         language: python
         pass_filenames: false
       - id: valgrind
         name: Valgrind (GCC)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" valgrind gcc
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" valgrind gcc
+        language: python
+        pass_filenames: false
+      - id: valgrind-clang
+        name: Valgrind (Clang)
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" valgrind clang
         language: python
         pass_filenames: false
       - id: build-msdos
         name: Build (MS-DOS OpenWatcom, opt-in via msdos_testing)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" build msdos
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" build msdos
         language: python
         pass_filenames: false
       - id: test-msdos
         name: Test (MS-DOS OpenWatcom + QEMU, opt-in via msdos_testing)
-        entry: python -c "import urllib.request; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read())" test msdos
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" test msdos
         language: python
         pass_filenames: false
       - id: check-no-discard-void-clang
         name: Check no-discard void casts (libclang)
-        entry: python -c "import os, sys, urllib.request; p = next((x for x in ('/opt/homebrew/opt/llvm/lib/libclang.dylib', '/opt/homebrew/lib/libclang.dylib', '/usr/local/lib/libclang.dylib', '/Library/Developer/CommandLineTools/usr/lib/libclang.dylib') if os.path.exists(x)), None); bdir = next((d for d in ('build', 'cmake-build-debug', 'build_gcc', 'build_fallback') if os.path.exists(d + '/compile_commands.json')), None); args = [sys.argv[0]]; (args.extend(['--libclang-path', p]) if p and '--libclang-path' not in sys.argv else None); (args.extend(['--build-dir', bdir]) if bdir and '--build-dir' not in sys.argv else None); args.extend(sys.argv[1:]); sys.argv = args; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/refs/heads/master/precommit_hooks/check_no_discard_void_clang.py').read().decode('utf-8'))"
+        entry: python -c "import os, sys, urllib.request; lib = next((x for x in ('/opt/homebrew/opt/llvm/lib/libclang.dylib', '/opt/homebrew/lib/libclang.dylib', '/usr/local/lib/libclang.dylib', '/Library/Developer/CommandLineTools/usr/lib/libclang.dylib') if os.path.exists(x)), None); bdir = next((d for d in ('build', 'cmake-build-debug', 'build_gcc', 'build_fallback') if os.path.exists(d + '/compile_commands.json')), None); args = [sys.argv[0]]; (args.extend(['--libclang-path', lib]) if lib and '--libclang-path' not in sys.argv else None); (args.extend(['--build-dir', bdir]) if bdir and '--build-dir' not in sys.argv else None); args.extend(sys.argv[1:]); sys.argv = args; s = next((c for c in (os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_hooks/check_no_discard_void_clang.py'), '../c-ci/precommit_hooks/check_no_discard_void_clang.py', os.path.expanduser('~/repos/c-ci/precommit_hooks/check_no_discard_void_clang.py')) if c and os.path.isfile(c)), None); exec(open(s, encoding='utf-8').read() if s else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/refs/heads/master/precommit_hooks/check_no_discard_void_clang.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(s) if s else 'check_no_discard_void_clang.py'))"
         language: python
         types_or: [c, c++]
         additional_dependencies: [libclang]
       - id: update-shields
         name: Update README Shields
-        entry: python -c "import os, subprocess, urllib.request; _md, _sr = os.makedirs, subprocess.run; os.makedirs = lambda p, mode=0o777, exist_ok=False:_md(os.path.realpath(p) if os.path.islink(p) else p, mode, exist_ok=exist_ok); _fx = lambda c, d:(['cmake', '-S', '.', '-B', d] + c[2:], None) if isinstance(c, list) and d and c[:2] == ['cmake', '..'] else ((['cmake', '--build', d] + c[3:], None) if isinstance(c, list) and d and c[:3] == ['cmake', '--build', '.'] else ((['gcovr', '-r', '.', d] + ['gcovr.cfg' if x == '../gcovr.cfg' else x for x in c[4:]], None) if isinstance(c, list) and d and c[:4] == ['gcovr', '-r', '..', '.'] else (c, d))); subprocess.run = lambda c, *a, **kw:(lambda nc, nd:_sr(nc, *a, **dict(kw, cwd=nd)))(*_fx(c, kw.get('cwd'))); ns = {'__name__':'_pm'}; exec(urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), ns); _rc = ns.get('run_cmd'); (ns.__setitem__('run_cmd', lambda c, cwd=None, *a, **kw:_rc(*_fx(c, cwd), *a, **kw)) if _rc else None); ns['main']()" shields
+        entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', os.path.join(os.environ.get('C_CI_DIR', ''), 'precommit_matrix.py'), '../c-ci/precommit_matrix.py', os.path.expanduser('~/repos/c-ci/precommit_matrix.py')) if c and os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" shields
         language: python
         additional_dependencies: [gcovr]
         pass_filenames: false

@@ -239,12 +239,14 @@ extern int mock_memcpy_s(void *dest, size_t destsz, const void *src,
 #elif defined(__GNUC__) || defined(__clang__)
 /** @brief Safely copy va_list using compiler builtin */
 #define VA_COPY(dest, src) __builtin_va_copy(dest, src)
-#elif defined(_MSC_VER) || defined(__INTEL_COMPILER) || defined(__TINYC__)
+#elif defined(_MSC_VER) || defined(__INTEL_COMPILER) || defined(__TINYC__) ||  \
+    defined(__BORLANDC__) || defined(__SUNPRO_C) || defined(__DMC__) ||        \
+    defined(__LCC__) || defined(__ARMCC_VERSION)
 /** @brief Safely copy va_list using direct assignment */
 #define VA_COPY(dest, src) ((dest) = (src))
 #else
-/** @brief Safely copy va_list using memcpy */
-#define VA_COPY(dest, src) memcpy(&(dest), &(src), sizeof(va_list))
+/** @brief Safely copy va_list fallback */
+#define VA_COPY(dest, src) va_copy(dest, src)
 #endif
 #endif /* ! VA_COPY */
 

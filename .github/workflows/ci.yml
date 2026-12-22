@@ -26,7 +26,15 @@ jobs:
           cmake --build build
 
       - name: Compile Test Amalgamation
-        run: gcc -std=c89 -Wpedantic -Wall -Wextra -Werror -Ibuild -o test_amalg c89stringutils/tests/test_amalg.c
+        run: |
+          gcc -std=c89 -Wpedantic -Wall -Wextra -Werror -Ibuild -o test_amalg c89stringutils/tests/test_amalg.c
+          if command -v clang >/dev/null 2>&1; then
+            clang -std=c89 -Wpedantic -Wall -Wextra -Werror -Wc99-extensions -Wc11-extensions -Wdocumentation -Ibuild -o test_amalg_clang c89stringutils/tests/test_amalg.c
+          fi
 
       - name: Run Test Amalgamation
-        run: ./test_amalg
+        run: |
+          ./test_amalg
+          if [ -x ./test_amalg_clang ]; then
+            ./test_amalg_clang
+          fi

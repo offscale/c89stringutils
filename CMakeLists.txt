@@ -197,6 +197,7 @@ function(c89stringutils_configure_target target_name)
         )
         if (CMAKE_C_COMPILER_ID MATCHES "Clang")
             target_compile_options("${target_name}" PRIVATE
+                -Wdocumentation
                 -Wshorten-64-to-32
                 "$<$<COMPILE_LANGUAGE:C>:-Wc99-extensions;-Wc11-extensions>"
             )
